@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:confetti/confetti.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
@@ -30,16 +31,19 @@ class LetterDetailSheet extends StatefulWidget {
 class _LetterDetailSheetState extends State<LetterDetailSheet> {
   late bool _isFavorite;
   late final ConfettiController _confetti;
+  late final ScrollController _scrollController;
 
   @override
   void initState() {
     super.initState();
     _isFavorite = widget.isFavorite;
     _confetti = ConfettiController(duration: const Duration(milliseconds: 900));
+    _scrollController = ScrollController();
   }
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _confetti.dispose();
     super.dispose();
   }
@@ -169,70 +173,75 @@ class _LetterDetailSheetState extends State<LetterDetailSheet> {
 
                 // Scrollable Paper Body
                 Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(18),
-                    child: Stack(
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(right: 92),
-                              child: Text(
-                                letter.title,
-                                style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w900,
-                                  height: 1.35,
-                                  color: theme.ink,
+                  child: Scrollbar(
+                    controller: _scrollController,
+                    thumbVisibility: kIsWeb,
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.all(18),
+                      child: Stack(
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(right: 92),
+                                child: Text(
+                                  letter.title,
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w900,
+                                    height: 1.35,
+                                    color: theme.ink,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 14),
+                              const SizedBox(height: 14),
 
-                            // Content by Letter Type
-                            if (letter.type == LetterType.interactive &&
-                                letter.htmlContent != null) ...[
-                              if (letter.isFullscreenGame)
-                                _buildFullscreenLaunchCard(letter, theme)
-                              else ...[
-                                MiniGameView(
-                                  htmlContent: letter.htmlContent!,
-                                  theme: theme,
-                                  height: letter.gameHeight,
-                                ),
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: GestureDetector(
-                                    onTap: _openFullscreenGame,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 10,
-                                        horizontal: 14,
-                                      ),
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: theme.secondary,
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(
-                                          color: theme.border,
-                                          width: 2,
+                              // Content by Letter Type
+                              if (letter.type == LetterType.interactive &&
+                                  letter.htmlContent != null) ...[
+                                if (letter.isFullscreenGame)
+                                  _buildFullscreenLaunchCard(letter, theme)
+                                else ...[
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: GestureDetector(
+                                      onTap: _openFullscreenGame,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 10,
+                                          horizontal: 14,
                                         ),
-                                      ),
-                                      child: Text(
-                                        '⛶ 全画面で大きくあそぶ',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w900,
-                                          color: theme.ink,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: theme.secondary,
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                          border: Border.all(
+                                            color: theme.border,
+                                            width: 2,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '⛶ 全画面で大きくあそぶ',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w900,
+                                            color: theme.ink,
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ]
+                                  const SizedBox(height: 10),
+                                  MiniGameView(
+                                    htmlContent: letter.htmlContent!,
+                                    theme: theme,
+                                    height: letter.gameHeight,
+                                  ),
+                                ],
+                              ]
                             else ...[
                               LetterIllustrationView(
                                 letter: letter,
@@ -346,7 +355,8 @@ class _LetterDetailSheetState extends State<LetterDetailSheet> {
                                   .fadeIn(duration: 180.ms),
                             ),
                           ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,6 +63,7 @@ class _PostBiyoriAppState extends State<PostBiyoriApp> {
         title: 'ポスト日和',
         debugShowCheckedModeBanner: false,
         theme: spec.toMaterialTheme(),
+        scrollBehavior: const _PopScrollBehavior(),
         builder: WebPhoneFrame.constrainMediaQuery,
         home: HomeShell(
           repository: _repository,
@@ -70,4 +73,19 @@ class _PostBiyoriAppState extends State<PostBiyoriApp> {
       ),
     );
   }
+}
+
+/// Enables mouse-drag scrolling on Flutter Web in addition to touch/trackpad,
+/// matching smartphone interaction inside the desktop web phone frame.
+class _PopScrollBehavior extends MaterialScrollBehavior {
+  const _PopScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+        PointerDeviceKind.trackpad,
+      };
 }

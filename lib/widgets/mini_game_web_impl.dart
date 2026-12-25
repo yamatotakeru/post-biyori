@@ -39,6 +39,7 @@ class _WebSandboxedIframeState extends State<_WebSandboxedIframe> {
         ..style.backgroundColor = '#14182B';
       iframe.setAttribute('sandbox', 'allow-scripts');
       iframe.setAttribute('allow', 'autoplay');
+      iframe.setAttribute('scrolling', 'auto');
       iframe.setAttribute('srcdoc', html);
       return iframe;
     });
