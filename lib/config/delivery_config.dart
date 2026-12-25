@@ -1,13 +1,11 @@
-/// Delivery configuration for remote catalog API (Cloudflare Workers or GAS).
+/// Delivery configuration for remote catalog API (Cloudflare Workers KV).
 ///
-/// Pass the deployed API URL at build time via `--dart-define`:
-/// `flutter build web --release --dart-define=REMOTE_CATALOG_URL=https://post-biyori-api.example.workers.dev`
-///
-/// When left empty (default in open-source builds / tests), the app starts with
-/// the bundled offline starter letters (`assets/bundled_catalog.json`).
+/// Defaults to the public read-only Cloudflare Worker endpoint (contains zero
+/// secrets — all decryption and signing stay server-side). You can still override
+/// it at build time via `--dart-define=REMOTE_CATALOG_URL=...`.
 const String kDefaultRemoteCatalogUrl = String.fromEnvironment(
   'REMOTE_CATALOG_URL',
-  defaultValue: '',
+  defaultValue: 'https://post-biyori-api.yasuiyasuofactory.workers.dev',
 );
 
 /// Default timeout when fetching remote catalog data.

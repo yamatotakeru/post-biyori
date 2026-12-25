@@ -101,7 +101,7 @@ const AppInfoConfig kPostBiyoriInfo = AppInfoConfig(
     AppPrivacySection(
       title: '3. ネットワーク通信の用途',
       body:
-          'インターネット通信は、配信サーバー（Google Apps Script / Google Drive）から最新の手紙カタログおよびミニゲームデータを取得する目的のみに使用します。通信時にユーザー個人を識別する情報は送信しません。',
+          'インターネット通信は、配信サーバー（Cloudflare Workers）から最新の手紙カタログおよびミニゲームデータを取得する目的のみに使用します。通信時にユーザー個人を識別する情報は送信しません。',
     ),
     AppPrivacySection(
       title: '4. 端末内データの保存',

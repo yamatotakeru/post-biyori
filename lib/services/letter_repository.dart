@@ -78,7 +78,12 @@ class LetterRepository {
   Future<String> loadRemoteUrl() async {
     final prefs = await _getPrefs();
     final stored = prefs.getString(_keyRemoteUrl)?.trim() ?? '';
-    return stored.isNotEmpty ? stored : kDefaultRemoteCatalogUrl;
+    // Automatically migrate legacy GAS URLs saved in older app installs
+    if (stored.isNotEmpty &&
+        !stored.contains('script.google.com/macros/s/')) {
+      return stored;
+    }
+    return kDefaultRemoteCatalogUrl;
   }
 
   Future<void> saveRemoteUrl(String url) async {

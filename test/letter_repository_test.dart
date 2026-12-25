@@ -235,7 +235,10 @@ void main() {
       final rawPkg =
           jsonDecode(pkgFile.readAsStringSync()) as Map<String, dynamic>;
       expect(rawCatalog['encrypted'], isTrue);
-      expect(rawPkg['encrypted'], isTrue);
+      final pkgEnvelope = rawPkg['v'] == 2
+          ? rawPkg['payload'] as Map<String, dynamic>
+          : rawPkg;
+      expect(pkgEnvelope['encrypted'], isTrue);
 
       final localCrypto = DeliveryCrypto(
         aesKeyBase64: secrets['aesKeyBase64'] as String,
@@ -245,7 +248,7 @@ void main() {
       expect(plainCatalog['schemaVersion'], 1);
       expect((plainCatalog['letters'] as List).length, greaterThanOrEqualTo(1));
 
-      final plainPkg = await localCrypto.decodeEnvelope(rawPkg);
+      final plainPkg = await localCrypto.decodeEnvelope(pkgEnvelope);
       expect(plainPkg['id'], '2026-12-24');
       expect(plainPkg['htmlContent'], contains('STAR LETTER 60'));
 

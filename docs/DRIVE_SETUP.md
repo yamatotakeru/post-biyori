@@ -1,4 +1,8 @@
-# Google Drive 配信＆セキュリティ設定ガイド（維持費ゼロ）
+# Google Drive 配信＆セキュリティ設定ガイド（旧構成アーカイブ）
+
+> [!NOTE]
+> 現在の配信ストレージは **Cloudflare Workers KV** へ移行済みです（Google Drive への権限は不要）。現行の運用手順は [CONTENT_PUBLISHING_WORKFLOW.md](./CONTENT_PUBLISHING_WORKFLOW.md) および [ARCHITECTURE_AND_WORKFLOW.md](./ARCHITECTURE_AND_WORKFLOW.md) を参照してください。  
+> 以下は初期プロトタイプ時の Google Drive＋Apps Script 配信構成の記録です。
 
 「ぽすと日和」は **Google Drive（`Public/app-sp/make001`）を正（マスター）** として配信し、次の二重ガードでコンテンツを保護します。
 

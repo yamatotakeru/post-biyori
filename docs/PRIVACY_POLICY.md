@@ -17,9 +17,9 @@
 
 ## 3. インターネット通信の利用目的
 本アプリは、最新の配信コンテンツ（手紙・イラスト・ミニゲーム等）を取得する目的のみでインターネット通信（HTTPS）を行います。  
-この通信には、コンテンツの改ざん防止・不正アクセス防止のためのアプリ共通の時刻署名パラメータが含まれますが、利用者個人を特定・追跡する情報は含まれません。
+通信時に利用者個人を特定・追跡する情報は送信しません。
 
-※ 配信データの取得先には Google Apps Script / Google Drive を利用しているため、通信の性質上、Google のサーバーに一般的なアクセスログ（IP アドレス等）が一時的に記録される場合があります。
+※ コンテンツ配信には Cloudflare Workers / Workers KV を利用しているため、通信の性質上、Cloudflare のネットワークに一般的なアクセスログ（IP アドレス等）が一時的に処理される場合があります。
 
 ## 4. 端末内ストレージに保存される情報
 以下のデータは、利用者の端末内（ローカルストレージ）にのみ保存され、外部サーバーへ送信されることはありません。
@@ -53,6 +53,6 @@ Last updated: December 25, 2026
 **Post Biyori** (`com.yasuiyasuofactory.post_biyori`), provided by Yasui Yasuo Factory, respects your privacy:
 - **No Personal Data Collected**: We do not require accounts and do not collect names, email addresses, location data, or device/advertising IDs.
 - **No Ads or Analytics**: The app contains no advertising SDKs, analytics trackers, or third-party data-sharing libraries.
-- **Network Usage**: HTTPS requests are used solely to fetch daily letters and mini-game packages from our content delivery relay (Google Apps Script / Google Drive).
+- **Network Usage**: HTTPS requests are used solely to fetch daily letters and mini-game packages from our content delivery API (Cloudflare Workers).
 - **Local Storage Only**: Favorites, read status, theme preferences, and mini-game high scores are stored solely on your device and deleted when you uninstall the app.
 - **Contact**: Please reach us via the developer contact email listed on the Google Play Store page.
