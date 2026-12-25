@@ -150,3 +150,76 @@ export async function decodeEnvelope(
   );
   return JSON.parse(textDecoder.decode(clearBuf));
 }
+
+interface DynamicV2CatalogResponse {
+  schemaVersion: 2;
+  updatedAt?: string;
+  baseCatalog?: unknown;
+  dynamicMetas: unknown[];
+}
+
+function isDynamicV2Catalog(value: unknown): value is DynamicV2CatalogResponse {
+  if (!value || typeof value !== "object") return false;
+  const obj = value as Record<string, unknown>;
+  return obj.schemaVersion === 2 && Array.isArray(obj.dynamicMetas);
+}
+
+/**
+ * Decodes either a legacy v1 catalog (encrypted or plaintext) or a v2 dynamic
+ * catalog combining an optional `baseCatalog` with per-item `packages/*.json`
+ * meta envelopes, returning the standard v1 `{ schemaVersion: 1, letters: [...] }`
+ * shape expected by Flutter clients.
+ */
+export async function decodeCatalogResponse(
+  rawJson: unknown,
+  aesKeyBase64: string,
+): Promise<unknown> {
+  if (!isDynamicV2Catalog(rawJson)) {
+    return aesKeyBase64 ? decodeEnvelope(rawJson, aesKeyBase64) : rawJson;
+  }
+
+  const byId = new Map<string, Record<string, unknown>>();
+
+  if (rawJson.baseCatalog) {
+    const decodedBase = aesKeyBase64
+      ? await decodeEnvelope(rawJson.baseCatalog, aesKeyBase64)
+      : rawJson.baseCatalog;
+    if (
+      decodedBase &&
+      typeof decodedBase === "object" &&
+      Array.isArray((decodedBase as Record<string, unknown>).letters)
+    ) {
+      for (const entry of (decodedBase as { letters: unknown[] }).letters) {
+        if (entry && typeof entry === "object" && typeof (entry as Record<string, unknown>).id === "string") {
+          const letter = entry as Record<string, unknown>;
+          byId.set(letter.id as string, letter);
+        }
+      }
+    }
+  }
+
+  const decodedDynamic = await Promise.all(
+    rawJson.dynamicMetas.map((meta) =>
+      aesKeyBase64 ? decodeEnvelope(meta, aesKeyBase64) : Promise.resolve(meta),
+    ),
+  );
+
+  for (const entry of decodedDynamic) {
+    if (entry && typeof entry === "object" && typeof (entry as Record<string, unknown>).id === "string") {
+      const letter = entry as Record<string, unknown>;
+      byId.set(letter.id as string, letter);
+    }
+  }
+
+  const merged = Array.from(byId.values()).sort((a, b) => {
+    const ka = `${String(a.date ?? "")}_${String(a.id ?? "")}`;
+    const kb = `${String(b.date ?? "")}_${String(b.id ?? "")}`;
+    return kb.localeCompare(ka);
+  });
+
+  return {
+    schemaVersion: 1,
+    updatedAt: rawJson.updatedAt ?? new Date().toISOString(),
+    letters: merged,
+  };
+}

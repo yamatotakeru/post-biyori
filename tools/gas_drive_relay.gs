@@ -1,26 +1,34 @@
 /**
- * ポスト日和 — Google Drive 配信リレー (Google Apps Script / 読み取り専用)
+ * ポスト日和 — Google Drive 配信＆追記型公開リレー (Google Apps Script)
  *
  * セキュリティ仕様:
- *   - 読み取り専用（doGet のみ。ファイルの書き込み・変更・削除処理は一切ありません）
- *   - スクリプト プロパティ `DRIVE_FOLDER_ID` で対象フォルダを指定（ソースへ直書き不要）
- *   - スクリプト プロパティ `HMAC_SECRET` が設定されている場合、
- *     Cloudflare Workers（またはアプリ）からの「現在時刻(ts) ±10分以内 ＋ HMAC-SHA256 署名(sig)」
- *     を検証し、一致しないリクエスト（ブラウザ直叩き・期限切れURL・改ざん等）は即拒否します。
- *   - `catalog.json` / `packages/*.json` が AES-256-GCM 暗号化済みの場合は、
- *     暗号エンベロープをそのまま返します（GAS 側にも復号鍵は不要です）。
+ *   - 読み取り（doGet）:
+ *       スクリプト プロパティ `HMAC_SECRET` が設定されている場合、
+ *       Cloudflare Workers からの「現在時刻(ts) ±10分以内 ＋ HMAC-SHA256 署名(sig)」を検証。
+ *       `packages/` 内の v2 追記パッケージ（{ v: 2, meta, payload }）を自動スキャンし、
+ *       既存の `catalog.json` と合流して返します（catalog.json の上書き不要！）。
+ *   - 書き込み（doPost / 追記・取り下げ専用）:
+ *       読み取りとは別の管理者専用プロパティ `ADMIN_HMAC_SECRET` が設定されている場合のみ有効。
+ *       「現在時刻(ts) ±5分以内 ＋ action/id/本文ハッシュに対する HMAC-SHA256 署名」を検証し、
+ *       一致したリクエストのみ `packages/<id>.json` を作成・更新・ゴミ箱移動します。
+ *   - GAS 側には AES 復号鍵（AES_KEY）を一切保持しません（ゼロ知識リレー）。
  *
  * 初回セットアップ（スクリプト プロパティの設定）:
  *   1. Apps Script 左メニュー「プロジェクトの設定（歯車）」→「スクリプト プロパティ」
- *   2. プロパティ名: `DRIVE_FOLDER_ID` / 値: 配信用 Drive フォルダ ID
- *   3. プロパティ名: `HMAC_SECRET` / 値: 手元の `secrets/delivery_keys.json` 内の `hmacSecret`
- *   4. 右上「デプロイ」→「デプロイを管理」→ 鉛筆アイコン →「新バージョン」→「デプロイ」
+ *   2. 必須プロパティ:
+ *        - `DRIVE_FOLDER_ID`   : 配信用 Drive フォルダ ID
+ *        - `HMAC_SECRET`       : secrets/delivery_keys.json の `hmacSecret`（読み取り用）
+ *        - `ADMIN_HMAC_SECRET` : secrets/delivery_keys.json の `adminHmacSecret`（自動公開用）
+ *   3. 右上「デプロイ」→「デプロイを管理」→ 鉛筆アイコン →「新バージョン」→「デプロイ」
  *      （この手順なら既存の URL は変わりません！）
  */
 
 const CATALOG_FILENAME = 'catalog.json';
 const PACKAGES_FOLDER_NAME = 'packages';
-const MAX_CLOCK_SKEW_SEC = 600; // ±10分
+const MAX_CLOCK_SKEW_SEC = 600;       // 読み取り: ±10分
+const MAX_ADMIN_CLOCK_SKEW_SEC = 300; // 書き込み: ±5分
+const SAFE_ID_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
+const SAFE_FILE_PATTERN = /^[a-zA-Z0-9._-]{1,80}\.json$/;
 
 function doGet(e) {
   try {
@@ -33,7 +41,7 @@ function doGet(e) {
     // 1. HMAC-SHA256 署名＆タイムスタンプ検証（HMAC_SECRET 設定時に必須）
     const secret = props.getProperty('HMAC_SECRET');
     if (secret && secret.trim().length > 0) {
-      if (!verifyHmac(params, action, id, file, secret.trim())) {
+      if (!verifyReadHmac(params, action, id, file, secret.trim())) {
         return jsonResponse({ error: 'unauthorized' });
       }
     }
@@ -48,7 +56,7 @@ function doGet(e) {
     // 2. 個別手紙・ミニゲームのオンデマンド取得
     if (action === 'item') {
       const requested = (file || (id ? id + '.json' : '')).trim();
-      if (!requested || !/^[a-zA-Z0-9._-]+\.json$/.test(requested)) {
+      if (!requested || !SAFE_FILE_PATTERN.test(requested)) {
         return jsonResponse({ error: 'invalid item filename' });
       }
 
@@ -58,36 +66,176 @@ function doGet(e) {
       }
 
       const itemData = JSON.parse(itemFile.getBlob().getDataAsString('UTF-8'));
+      // v2 追記型パッケージ（{ v: 2, meta, payload }）の場合は payload 側を返す
+      if (itemData && itemData.v === 2 && itemData.payload) {
+        return jsonResponse(itemData.payload);
+      }
       if (itemData.encrypted !== true) {
         resolveImageUrl(folder, itemData);
       }
       return jsonResponse(itemData);
     }
 
-    // 3. デフォルト: catalog.json を返す
+    // 3. デフォルト: catalog.json ＋ packages/ 内 v2 追記パッケージを統合返却
+    let baseCatalog = null;
     const files = folder.getFilesByName(CATALOG_FILENAME);
-    if (!files.hasNext()) {
-      return jsonResponse({ error: 'catalog.json not found in folder' });
+    if (files.hasNext()) {
+      const catalogFile = files.next();
+      baseCatalog = JSON.parse(catalogFile.getBlob().getDataAsString('UTF-8'));
+      if (baseCatalog.encrypted !== true && Array.isArray(baseCatalog.letters)) {
+        baseCatalog.letters = baseCatalog.letters.map(function(letter) {
+          resolveImageUrl(folder, letter);
+          return letter;
+        });
+      }
     }
 
-    const catalogFile = files.next();
-    const catalog = JSON.parse(catalogFile.getBlob().getDataAsString('UTF-8'));
+    const dynamicMetas = collectV2PackageMetas(folder);
 
-    // 暗号化エンベロープの場合はそのまま返却、平文時のみ imageFile を補完
-    if (catalog.encrypted !== true && Array.isArray(catalog.letters)) {
-      catalog.letters = catalog.letters.map(function(letter) {
-        resolveImageUrl(folder, letter);
-        return letter;
-      });
+    if (dynamicMetas.length === 0) {
+      if (!baseCatalog) {
+        return jsonResponse({ error: 'catalog.json not found in folder' });
+      }
+      return jsonResponse(baseCatalog);
     }
 
-    return jsonResponse(catalog);
+    return jsonResponse({
+      schemaVersion: 2,
+      updatedAt: new Date().toISOString(),
+      baseCatalog: baseCatalog,
+      dynamicMetas: dynamicMetas
+    });
   } catch (err) {
     return jsonResponse({ error: 'server_error' });
   }
 }
 
-function verifyHmac(params, action, id, file, secret) {
+/**
+ * 管理者専用エンドポイント: `packages/<id>.json` の追加・更新・削除（ゴミ箱移動）
+ * `ADMIN_HMAC_SECRET` が未設定のあいだは安全のため常に拒否します。
+ */
+function doPost(e) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const adminSecret = (props.getProperty('ADMIN_HMAC_SECRET') || '').trim();
+    if (!adminSecret) {
+      return jsonResponse({ error: 'publish_disabled' });
+    }
+
+    const folderId = (props.getProperty('DRIVE_FOLDER_ID') || '').trim();
+    if (!folderId) {
+      return jsonResponse({ error: 'folder_not_configured' });
+    }
+
+    const rawBody = (e && e.postData && e.postData.contents) ? e.postData.contents : '';
+    if (!rawBody) {
+      return jsonResponse({ error: 'empty_body' });
+    }
+
+    const body = JSON.parse(rawBody);
+    const action = String(body.action || '').trim();
+    const id = String(body.id || '').trim();
+    const ts = parseInt(body.ts, 10);
+    const sig = String(body.sig || '').trim().toLowerCase();
+    const payloadHash = String(body.payloadHash || '').trim().toLowerCase();
+
+    if ((action !== 'publish' && action !== 'delete') || !SAFE_ID_PATTERN.test(id)) {
+      return jsonResponse({ error: 'invalid_request' });
+    }
+
+    if (!isFinite(ts) || !sig) {
+      return jsonResponse({ error: 'unauthorized' });
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (Math.abs(nowSec - ts) > MAX_ADMIN_CLOCK_SKEW_SEC) {
+      return jsonResponse({ error: 'unauthorized' });
+    }
+
+    let serializedPkg = '';
+    if (action === 'publish') {
+      serializedPkg = String(body.packageJson || '');
+      if (!serializedPkg) {
+        return jsonResponse({ error: 'missing_package_json' });
+      }
+      const parsedPkg = JSON.parse(serializedPkg);
+      if (!parsedPkg || parsedPkg.v !== 2 || !parsedPkg.meta || !parsedPkg.payload) {
+        return jsonResponse({ error: 'invalid_package_format' });
+      }
+      const actualHash = sha256Hex(serializedPkg);
+      if (!constantTimeEqual(actualHash, payloadHash)) {
+        return jsonResponse({ error: 'hash_mismatch' });
+      }
+    }
+
+    const canonical = ts + ':' + action + ':' + id + ':' + (action === 'publish' ? payloadHash : 'delete');
+    const expectedSig = hmacSha256Hex(canonical, adminSecret);
+    if (!constantTimeEqual(expectedSig, sig)) {
+      return jsonResponse({ error: 'unauthorized' });
+    }
+
+    const rootFolder = DriveApp.getFolderById(folderId);
+    const pkgFolder = getOrCreatePackagesFolder(rootFolder);
+    const filename = id + '.json';
+
+    if (action === 'delete') {
+      const existing = pkgFolder.getFilesByName(filename);
+      let trashed = 0;
+      while (existing.hasNext()) {
+        existing.next().setTrashed(true);
+        trashed++;
+      }
+      return jsonResponse({ ok: true, action: 'delete', id: id, trashed: trashed });
+    }
+
+    // publish: 同名ファイルがあれば安全に中身更新、なければ新規作成
+    const existingFiles = pkgFolder.getFilesByName(filename);
+    if (existingFiles.hasNext()) {
+      const f = existingFiles.next();
+      f.setContent(serializedPkg);
+      return jsonResponse({ ok: true, action: 'publish', id: id, file: filename, updated: true });
+    } else {
+      pkgFolder.createFile(filename, serializedPkg, MimeType.PLAIN_TEXT);
+      return jsonResponse({ ok: true, action: 'publish', id: id, file: filename, updated: false });
+    }
+  } catch (err) {
+    return jsonResponse({ error: 'server_error' });
+  }
+}
+
+function collectV2PackageMetas(rootFolder) {
+  const metas = [];
+  const subFolders = rootFolder.getFoldersByName(PACKAGES_FOLDER_NAME);
+  if (!subFolders.hasNext()) {
+    return metas;
+  }
+  const pkgFolder = subFolders.next();
+  const iter = pkgFolder.getFiles();
+  while (iter.hasNext()) {
+    const f = iter.next();
+    const name = f.getName();
+    if (!SAFE_FILE_PATTERN.test(name)) continue;
+    try {
+      const parsed = JSON.parse(f.getBlob().getDataAsString('UTF-8'));
+      if (parsed && parsed.v === 2 && parsed.meta) {
+        metas.push(parsed.meta);
+      }
+    } catch (_) {
+      // 不正なファイルは無視して他を止めない
+    }
+  }
+  return metas;
+}
+
+function getOrCreatePackagesFolder(rootFolder) {
+  const subFolders = rootFolder.getFoldersByName(PACKAGES_FOLDER_NAME);
+  if (subFolders.hasNext()) {
+    return subFolders.next();
+  }
+  return rootFolder.createFolder(PACKAGES_FOLDER_NAME);
+}
+
+function verifyReadHmac(params, action, id, file, secret) {
   const ts = parseInt(params.ts, 10);
   const sig = String(params.sig || '').trim().toLowerCase();
   if (!isFinite(ts) || !sig) {
@@ -100,13 +248,26 @@ function verifyHmac(params, action, id, file, secret) {
   }
 
   const canonical = ts + ':' + action + ':' + id + ':' + file;
+  const expectedHex = hmacSha256Hex(canonical, secret);
+  return constantTimeEqual(expectedHex, sig);
+}
+
+function hmacSha256Hex(message, secret) {
   const rawSig = Utilities.computeHmacSha256Signature(
-    canonical,
+    message,
     secret,
     Utilities.Charset.UTF_8
   );
-  const expectedHex = bytesToHex(rawSig);
-  return constantTimeEqual(expectedHex, sig);
+  return bytesToHex(rawSig);
+}
+
+function sha256Hex(text) {
+  const raw = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    text,
+    Utilities.Charset.UTF_8
+  );
+  return bytesToHex(raw);
 }
 
 function bytesToHex(bytes) {

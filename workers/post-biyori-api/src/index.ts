@@ -1,4 +1,4 @@
-import { buildSignedGasUrl, decodeEnvelope } from "./crypto";
+import { buildSignedGasUrl, decodeCatalogResponse, decodeEnvelope } from "./crypto";
 
 interface RuntimeSecrets {
   GAS_URL?: string;
@@ -225,9 +225,14 @@ export default {
         );
       }
 
-      // Decrypt AES-256-GCM envelope on the Worker when AES_KEY is configured,
-      // so browsers never need embedded decryption keys.
-      const outputJson = aesKey ? await decodeEnvelope(rawJson, aesKey) : rawJson;
+      // Decrypt AES-256-GCM envelope(s) on the Worker when AES_KEY is configured,
+      // merging v2 dynamic `packages/*.json` metas with any legacy base catalog.
+      const outputJson =
+        rawAction === "catalog"
+          ? await decodeCatalogResponse(rawJson, aesKey)
+          : aesKey
+            ? await decodeEnvelope(rawJson, aesKey)
+            : rawJson;
 
       const cacheHeaders: Record<string, string> = {
         "Cache-Control": ttlSeconds > 0 ? `public, max-age=${ttlSeconds}` : "no-store",
