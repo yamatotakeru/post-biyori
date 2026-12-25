@@ -296,7 +296,7 @@ class _DesktopSideInfo extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '・マウスクリック／ドラッグでそのまま操作できます\n・スマホのブラウザから開くと自動で全画面表示になります\n・広告なし・完全無料で楽しめます',
+                  '・マウスクリック／ドラッグでそのまま操作できます\n・ミニゲーム中は WASD（移動）＋ Space（クリック）でも遊べます\n・スマホのブラウザから開くと自動で全画面表示になります\n・広告なし・完全無料で楽しめます',
                   style: TextStyle(
                     fontSize: 11.5,
                     height: 1.6,

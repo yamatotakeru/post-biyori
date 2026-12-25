@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:post_biyori/main.dart';
 import 'package:post_biyori/services/letter_repository.dart';
 import 'package:post_biyori/theme/pop_theme.dart';
+import 'package:post_biyori/widgets/mini_game_web_bridge.dart';
 import 'package:post_biyori/widgets/web_phone_frame.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -157,5 +158,17 @@ void main() {
     );
     expect(find.byKey(const Key('inner_app')), findsOneWidget);
     expect(find.text('💡 ブラウザ版のあそびかた'), findsNothing);
+  });
+
+  test('injectWebKeyboardBridge injects Space/WASD bridge cleanly once', () {
+    const html = '<html><body><canvas></canvas></body></html>';
+    final injected = injectWebKeyboardBridge(html);
+    expect(injected, contains('data-post-biyori-kbd-bridge="1"'));
+    expect(injected, contains("KeyW: 'ArrowUp'"));
+    expect(injected, contains("code === 'Space'"));
+    expect(injected.indexOf('data-post-biyori-kbd-bridge'),
+        lessThan(injected.lastIndexOf('</body>')));
+    // Idempotent: calling twice does not duplicate the script
+    expect(injectWebKeyboardBridge(injected), equals(injected));
   });
 }
