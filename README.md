@@ -31,7 +31,7 @@
 ---
 
 ## ドキュメント
-- 📘 **[docs/PROJECT_NOTES.md](docs/PROJECT_NOTES.md)** — コンセプト・設計ログ・技術メモ・テンプレート構成
+- 📘 **[docs/PROJECT_NOTES.md](docs/PROJECT_NOTES.md)** — コンセプト・設計ログ・技術メモ・試行錯誤と構成変遷の経緯
 - 🏗️ **[docs/ARCHITECTURE_AND_WORKFLOW.md](docs/ARCHITECTURE_AND_WORKFLOW.md)** — 技術スタック一覧・セキュリティ設計・運用ワークフローまとめ
 - 📮 **[docs/CONTENT_PUBLISHING_WORKFLOW.md](docs/CONTENT_PUBLISHING_WORKFLOW.md)** — スマホ版 Antigravity からのネタ自動生成＆Workers KV 即時公開ガイド
 - 🌐 **[docs/PUBLIC_RELEASE_GUIDE.md](docs/PUBLIC_RELEASE_GUIDE.md)** — Cloudflare Workers デプロイ＆GitHub Pages 公開手順

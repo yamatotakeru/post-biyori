@@ -117,3 +117,38 @@ UI デザイン（配色テーマ）以外の「コンセプト・あそびか�
 - アプリアイコン・Adaptive Icon・スプラッシュ・Web Favicon・フィーチャーグラフィックは、`tools/generate_brand_assets.dart` によりアプリ内オリジナルポスト絵から完全ベクター生成（第三者画像・絵文字フォント不使用）。
 - Web 公開：GitHub Actions（`.github/workflows/deploy-pages.yml`）で自動ビルド＆GitHub Pages へ配信（[PUBLIC_RELEASE_GUIDE.md](./PUBLIC_RELEASE_GUIDE.md)）。
 - Android 署名設定：`secrets/upload-keystore.jks`＋`android/key.properties`（`.gitignore` 除外済み、`tools/init_android_signing.py` で管理、手順は [STORE_RELEASE_CHECKLIST.md](./STORE_RELEASE_CHECKLIST.md)）。
+
+---
+
+## 9. 開発の経緯と試行錯誤ログ（なぜ今の構成になったか）
+
+本プロジェクトは最初から現在の構成だったわけではなく、セキュリティ・維持費・運用しやすさの課題を一つずつ検証しながら以下の経緯で進化しました。
+
+### ① Android アプリ公開準備と著作権クリアなアセット生成
+- 仮称「ぽすと日和」から正式名 **「ポスト日和」**、パッケージ名 `com.yasuiyasuofactory.post_biyori` を決定。
+- アプリアイコンに著作権リスクを残さないため、外部画像や OS 絵文字フォントを一切使わず、アプリ内で描画していたオリジナル `CustomPainter` のポスト絵をそのまま `dart:ui`（`PictureRecorder`）で高解像度ベクター書き出しする方式（`tools/generate_brand_assets.dart`）を採用。
+- Android リリース用 `.aab` ビルド検証では、macOS 環境の `font-subset` 異常終了（`-9`）や `cmdline-tools` 欠如警告を踏んだが、`--no-tree-shake-icons` 指定および `.aab` 内部の署名証明書・デバッグシンボル分離（`BUNDLE-METADATA`）まで確認できた。
+
+### ② 配布方針の転換：Android 単体 → GitHub Pages ブラウザ版＋アプリ両対応
+- Google Play での Android アプリ公開ハードルを踏まえ、まず **GitHub Pages のブラウザ版** として誰でも遊べる形にしつつ、Android / iOS アプリ構成もそのまま維持する方針へ転換。
+- Flutter Web 化にあたり、実機検証で以下の 4 つの壁を順に解消した：
+  1. **ミニゲーム（`webview_flutter`）が Web 非対応**：条件付き import で Web 時のみ `<iframe srcdoc sandbox="allow-scripts">`（`allow-same-origin` を外した完全隔離）に切り替えることで、モバイル実装を壊さず両対応。
+  2. **PC ブラウザの余白が大きすぎる問題**：`kIsWeb` かつ広い画面幅のときだけ `MaterialApp` ごとスマホ風フレームに収める設計にし、モーダルや全画面ミニゲームも枠内で完結（スマホブラウザ・アプリでは全画面）。
+  3. **Web 版だけ画面内スクロールが効かない問題**：Flutter Web のデフォルト `ScrollBehavior` はマウスドラッグが無効だったため `PointerDeviceKind.mouse` を追加し、インライン `iframe` がホイールを吸収する点もボタン配置とスクロールバー表示で解消。
+  4. **PC でのミニゲーム操作性**：配信済みミニゲームを 1 本ずつ書き換えずに済むよう、Web 版 `iframe` へ自動注入するキーボードブリッジ（Space＝クリック／長押しジャンプ、WASD＝上下左右＋仮想カーソル＆ドラッグ移動）を実装。
+
+### ③ GitHub 公開に向けたセキュリティ徹底（無鍵化・履歴クリーン・最小権限）
+- コードを GitHub Public で公開するにあたり、ブラウザの JS バンドルに `HMAC_SECRET` や `AES_KEY` を埋め込むと DevTools で容易に抽出されるため、**Cloudflare Workers を間に挟んで署名・復号をすべてサーバー側へ隔離（クライアント無鍵化）** する構成へ移行。
+- 秘密鍵自体は一度も git 履歴に入っていなかったものの、初期コミットに旧 GAS URL・Drive フォルダ ID・ローカル絶対パスが残っていたため、**履歴を持たないクリーンな `public-main`（orphan ブランチ）** を作成して公開リポジトリを立ち上げた。
+- Cloudflare デプロイ時に `wrangler login` が `billing:write` を含む広範な権限をまとめて要求する点に気づき、最小権限の原則から **カスタム API トークン**（および最新の Workers RBAC 権限体系）による安全なデプロイ運用へ整理。
+
+### ④ スマホからの自動公開で踏んだ Google Drive の壁 → Cloudflare Workers KV への全面移行
+- 「スマホ版 Antigravity（Remote Control）からチャットでネタを相談 → OK を出したら自動生成＆1 ファイル追記デプロイ」を目指し、当初は Google Apps Script に管理者署名付き `doPost` と `packages/` の v2 追記スキャンを追加した。
+- しかし検証の結果、**Google Drive / Apps Script（`DriveApp`）は書き込み処理を 1 行でも入れると「特定フォルダのみ」ではなく Google Drive 全体へのフル編集権限を要求する仕様** であることが判明。
+- 個人の Google Drive 全体への編集権限は渡したくないというセキュリティ判断から、データ保管先を **Cloudflare Workers KV（無料枠 1 GB・カード登録不要・専用 Namespace 完全隔離）** へ全面移行した。
+- 結果として Google Drive / GAS の権限と依存を完全に撤去でき、KV の `metadata` による List 1 回での高速カタログ生成と、投稿・削除時のエッジキャッシュ即時パージ（約 1 秒反映）まで実現できた。
+
+### ⑤ Android Studio ビルド時の「オフライン版になる」落とし穴の解消
+- 公開リポ化時にデフォルト API URL を空文字にしていたため、Android Studio から追加引数なしでビルドするとオフライン版（同梱 6 通のみ）で起動する現象が発生。
+- Workers API URL 自体は秘密鍵を含まない公開エンドポイントであるため、これをデフォルト値に設定し、あわせて旧端末に残った廃止済み GAS URL を自動スキップするガードを追加。これにより Web・Android のどちらも引数なしで常に最新 KV 配信へ繋がる構成に統一した。
+
