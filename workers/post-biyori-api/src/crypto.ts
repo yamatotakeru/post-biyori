@@ -33,6 +33,62 @@ export function bytesToHex(bytes: Uint8Array): string {
   return out;
 }
 
+export function hexToBytes(hex: string): Uint8Array | null {
+  const clean = hex.trim().toLowerCase();
+  if (clean.length === 0 || clean.length % 2 !== 0 || !/^[0-9a-f]+$/.test(clean)) {
+    return null;
+  }
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+export async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", textEncoder.encode(text));
+  return bytesToHex(new Uint8Array(digest));
+}
+
+/**
+ * Verifies an admin HMAC-SHA256 signature using Web Crypto's constant-time `verify`.
+ * canonical = `${ts}:${action}:${id}:${payloadHash}`
+ */
+export async function verifyAdminHmacSignature(params: {
+  timestampSeconds: number;
+  action: "publish" | "delete";
+  id: string;
+  payloadHash: string;
+  signatureHex: string;
+  adminSecret: string;
+  nowSeconds?: number;
+  maxSkewSeconds?: number;
+}): Promise<boolean> {
+  const maxSkew = params.maxSkewSeconds ?? 300;
+  const now = params.nowSeconds ?? Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(params.timestampSeconds) || Math.abs(now - params.timestampSeconds) > maxSkew) {
+    return false;
+  }
+  const sigBytes = hexToBytes(params.signatureHex);
+  if (!sigBytes || sigBytes.length !== 32) {
+    return false;
+  }
+  const canonical = `${params.timestampSeconds}:${params.action}:${params.id}:${params.payloadHash}`;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    textEncoder.encode(params.adminSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+  return crypto.subtle.verify(
+    "HMAC",
+    key,
+    sigBytes,
+    textEncoder.encode(canonical),
+  );
+}
+
 /**
  * Computes the HMAC-SHA256 hex signature matching `tools/gas_drive_relay.gs`:
  * canonical = `${ts}:${action}:${id}:${file}`

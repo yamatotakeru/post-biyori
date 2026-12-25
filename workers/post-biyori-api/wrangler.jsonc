@@ -20,8 +20,14 @@
     "ALLOWED_ORIGINS": "https://yamatotakeru.github.io,http://localhost:*,http://127.0.0.1:*",
     "CACHE_TTL_SECONDS": "300"
   }
+  // Workers KV binding (add after running `npx wrangler kv namespace create CONTENT_KV`):
+  // "kv_namespaces": [
+  //   { "binding": "CONTENT_KV", "id": "<YOUR_KV_NAMESPACE_ID>" }
+  // ],
+  //
   // Secrets (NEVER put these in wrangler.jsonc; set via `npx wrangler secret put <NAME>`):
-  //   - GAS_URL      : Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec)
-  //   - HMAC_SECRET  : Shared secret matching Apps Script property `HMAC_SECRET`
-  //   - AES_KEY      : Base64-encoded 32-byte AES-256-GCM key matching `secrets/delivery_keys.json`
+  //   - AES_KEY           : Base64-encoded 32-byte AES-256-GCM key matching `secrets/delivery_keys.json`
+  //   - ADMIN_HMAC_SECRET : Hex secret for `/admin/publish` & `/admin/delete` matching `secrets/delivery_keys.json`
+  //   - GAS_URL           : (Optional legacy fallback before KV migration completes)
+  //   - HMAC_SECRET       : (Optional legacy fallback before KV migration completes)
 }

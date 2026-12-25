@@ -7,6 +7,8 @@ import {
   computeGasHmacSignature,
   decodeCatalogResponse,
   decodeEnvelope,
+  sha256Hex,
+  verifyAdminHmacSignature,
 } from "../src/crypto.ts";
 
 test("computeGasHmacSignature matches Node HMAC-SHA256 for GAS canonical string", async () => {
@@ -123,5 +125,57 @@ test("decodeCatalogResponse merges encrypted baseCatalog and v2 dynamicMetas sor
       ["2026-12-25", "Base Day"],
       ["2026-12-24", "Overridden Title"],
     ],
+  );
+});
+
+test("verifyAdminHmacSignature accepts valid publish signature and rejects tampering/expiry", async () => {
+  const adminSecret = "admin-secret-hex-99999";
+  const ts = 1735100000;
+  const payload = JSON.stringify({ v: 2, id: "2026-12-25-b" });
+  const payloadHash = await sha256Hex(payload);
+  const sig = crypto
+    .createHmac("sha256", adminSecret)
+    .update(`${ts}:publish:2026-12-25-b:${payloadHash}`, "utf8")
+    .digest("hex");
+
+  assert.equal(
+    await verifyAdminHmacSignature({
+      timestampSeconds: ts,
+      action: "publish",
+      id: "2026-12-25-b",
+      payloadHash,
+      signatureHex: sig,
+      adminSecret,
+      nowSeconds: ts + 10,
+    }),
+    true,
+  );
+
+  // Expired (> 5 min)
+  assert.equal(
+    await verifyAdminHmacSignature({
+      timestampSeconds: ts,
+      action: "publish",
+      id: "2026-12-25-b",
+      payloadHash,
+      signatureHex: sig,
+      adminSecret,
+      nowSeconds: ts + 400,
+    }),
+    false,
+  );
+
+  // Tampered payload hash
+  assert.equal(
+    await verifyAdminHmacSignature({
+      timestampSeconds: ts,
+      action: "publish",
+      id: "2026-12-25-b",
+      payloadHash: "0".repeat(64),
+      signatureHex: sig,
+      adminSecret,
+      nowSeconds: ts + 10,
+    }),
+    false,
   );
 });
