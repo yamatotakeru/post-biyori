@@ -62,3 +62,8 @@ python3 tools/publish_item.py <YYYY-MM-DD>
 # Workers API の型生成・型チェック・テスト
 cd workers/post-biyori-api && npm run types && npm run typecheck && npm test
 ```
+
+---
+
+## ライセンス
+[MIT License](LICENSE) — Copyright (c) 2026 MASASHI SASABUCHI (Yasui Yasuo Factory)
