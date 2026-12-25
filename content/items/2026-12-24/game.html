@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>スターレター60</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #101426;
+      font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", system-ui, sans-serif;
+      color: #FFFFFF;
+      touch-action: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .hud {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+      gap: 6px;
+    }
+    .pill {
+      background: rgba(16, 20, 38, 0.78);
+      border: 2px solid rgba(124, 240, 255, 0.7);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.3px;
+    }
+    .mute-btn {
+      pointer-events: auto;
+      background: rgba(16, 20, 38, 0.85);
+      border: 2px solid #FFD95A;
+      color: #FFD95A;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 900;
+    }
+    .boss-bar-wrap {
+      position: fixed;
+      top: 48px;
+      left: 18px;
+      right: 18px;
+      display: none;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .boss-bar-label {
+      font-size: 11px;
+      font-weight: 900;
+      color: #FF6B9D;
+      margin-bottom: 3px;
+      text-align: center;
+    }
+    .boss-bar-bg {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1.5px solid #FF6B9D;
+      overflow: hidden;
+    }
+    .boss-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #FF4F8B, #FFD95A);
+      transition: width 0.08s linear;
+    }
+    .bomb-btn {
+      position: fixed;
+      right: 16px;
+      bottom: 20px;
+      width: 72px;
+      height: 72px;
+      border-radius: 999px;
+      border: 3px solid #FFD95A;
+      background: radial-gradient(circle at 35% 30%, #FF8A00, #FF3B6B);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 900;
+      box-shadow: 0 4px 16px rgba(255, 79, 139, 0.55);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 12;
+      touch-action: manipulation;
+    }
+    .bomb-btn:active { transform: scale(0.92); }
+    .bomb-btn.empty { opacity: 0.35; filter: grayscale(0.8); }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(14, 18, 36, 0.84);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 10px;
+      z-index: 20;
+    }
+    .overlay.hidden { display: none; }
+    .badge {
+      background: rgba(108, 92, 231, 0.35);
+      border: 1.5px solid #A29BFE;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #E6E4FF;
+    }
+    .title { font-size: 24px; font-weight: 900; letter-spacing: 0.5px; color: #7CF0FF; }
+    .desc { font-size: 13px; color: #CBD5E1; line-height: 1.6; max-width: 300px; }
+    .start-btn {
+      margin-top: 8px;
+      padding: 13px 34px;
+      border-radius: 999px;
+      border: 3px solid #FFFFFF;
+      background: linear-gradient(135deg, #FF6B57, #FF4F8B);
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 900;
+      box-shadow: 0 5px 20px rgba(255, 79, 139, 0.5);
+    }
+    .start-btn:active { transform: scale(0.95); }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div class="hud">
+    <div class="pill">SCORE <span id="score">0</span></div>
+    <div class="pill">HP <span id="hp">♥♥♥</span></div>
+    <div class="pill"><span id="phase">STAGE 0:45</span></div>
+    <button id="muteBtn" class="mute-btn">🔊</button>
+  </div>
+
+  <div id="bossBarWrap" class="boss-bar-wrap">
+    <div class="boss-bar-label" id="bossLabel">BOSS: CORE-01</div>
+    <div class="boss-bar-bg"><div id="bossBarFill" class="boss-bar-fill"></div></div>
+  </div>
+
+  <button id="bombBtn" class="bomb-btn">
+    <span style="font-size:20px;line-height:1;">💥</span>
+    <span>BOMB <span id="bombs">3</span></span>
+  </button>
+
+  <div id="overlay" class="overlay">
+    <div class="badge" id="configBadge">本日の装備：3WAY弾 ／ ノヴァボム</div>
+    <div class="title">🚀 STAR LETTER 60</div>
+    <div class="desc">
+      画面ドラッグで紙飛行機スターファイターを操縦！<br/>
+      オート連射で敵を撃破し、45秒後に現れるボスを倒そう！
+    </div>
+    <div class="badge" id="bestBadge">BEST: 0</div>
+    <button id="startBtn" class="start-btn">▶ 出撃する！</button>
+  </div>
+
+  <script>
+    // === 日替わりパラメータ（ここを差し替えるだけで毎日別バージョンを生成可能！） ===
+    const DAILY_CONFIG = {
+      shotType: 'spread3',      // 'spread3' | 'twin_laser' | 'homing_mix'
+      bombType: 'nova',         // 'nova' | 'meteor'
+      stageSeconds: 45,         // ボス出現までの時間（全長約1分）
+      bossName: 'GEOMETRIC CORE-01',
+      bossMaxHp: 110,
+      bossPattern: 'spiral_and_fan', // 'spiral_and_fan' | 'cross_burst'
+      label: '本日の装備：3WAYワイド弾 ／ ノヴァ衝撃波ボム'
+    };
+
+    document.getElementById('configBadge').textContent = DAILY_CONFIG.label;
+    document.getElementById('bossLabel').textContent = '⚠ BOSS: ' + DAILY_CONFIG.bossName;
+
+    function readBest() {
+      try { return Number(localStorage.getItem('post_biyori_star60_best') || 0); } catch (_) { return 0; }
+    }
+    function writeBest(v) {
+      try { localStorage.setItem('post_biyori_star60_best', String(v)); } catch (_) {}
+    }
+
+    let bestScore = readBest();
+    document.getElementById('bestBadge').textContent = 'BEST: ' + bestScore;
+
+    // === Web Audio API 効果音（音声ファイル不要・超軽量） ===
+    let audioCtx = null;
+    let muted = false;
+    function beep(freq, dur, type = 'triangle', vol = 0.07, slide = null) {
+      if (muted) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        if (slide) osc.frequency.exponentialRampToValueAtTime(slide, audioCtx.currentTime + dur);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    document.getElementById('muteBtn').addEventListener('click', () => {
+      muted = !muted;
+      document.getElementById('muteBtn').textContent = muted ? '🔇' : '🔊';
+    });
+
+    // === Canvas Setup ===
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    let W = 360, H = 640, dpr = 1;
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // === Game State ===
+    let running = false;
+    let score = 0;
+    let elapsed = 0;
+    let lastTs = 0;
+    let shake = 0;
+    let warningTimer = 0;
+    let gridOffset = 0;
+    let spawnCooldown = 0;
+    let shotCooldown = 0;
+
+    const player = { x: 180, y: 500, targetX: 180, targetY: 500, hp: 3, bombs: 3, invuln: 0 };
+    let bullets = [];
+    let enemyBullets = [];
+    let enemies = [];
+    let particles = [];
+    let shockwaves = [];
+    let stars = [];
+    let boss = null;
+
+    for (let i = 0; i < 42; i++) {
+      stars.push({ x: Math.random() * 600, y: Math.random() * 900, z: 0.4 + Math.random() * 1.6 });
+    }
+
+    const scoreEl = document.getElementById('score');
+    const hpEl = document.getElementById('hp');
+    const phaseEl = document.getElementById('phase');
+    const bombsEl = document.getElementById('bombs');
+    const bombBtn = document.getElementById('bombBtn');
+    const bossBarWrap = document.getElementById('bossBarWrap');
+    const bossBarFill = document.getElementById('bossBarFill');
+    const overlay = document.getElementById('overlay');
+
+    function updateHud() {
+      scoreEl.textContent = score;
+      hpEl.textContent = '♥'.repeat(Math.max(0, player.hp)) + '♡'.repeat(Math.max(0, 3 - player.hp));
+      bombsEl.textContent = player.bombs;
+      bombBtn.classList.toggle('empty', player.bombs <= 0);
+      if (boss) {
+        phaseEl.textContent = 'BOSS BATTLE';
+        bossBarWrap.style.display = 'block';
+        bossBarFill.style.width = Math.max(0, (boss.hp / boss.maxHp) * 100) + '%';
+      } else {
+        bossBarWrap.style.display = 'none';
+        const rem = Math.max(0, Math.ceil(DAILY_CONFIG.stageSeconds - elapsed));
+        phaseEl.textContent = 'BOSSまで ' + rem + 's';
+      }
+    }
+
+    // === Touch / Pointer Drag Steering ===
+    let dragging = false;
+    function setPointer(clientX, clientY) {
+      player.targetX = Math.max(24, Math.min(W - 24, clientX));
+      player.targetY = Math.max(84, Math.min(H - 36, clientY - 34));
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!running) return;
+      dragging = true;
+      setPointer(e.clientX, e.clientY);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!running || !dragging) return;
+      setPointer(e.clientX, e.clientY);
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+
+    // === Bomb ===
+    function triggerBomb() {
+      if (!running || player.bombs <= 0) return;
+      player.bombs--;
+      shake = 14;
+      enemyBullets = [];
+      shockwaves.push({ x: player.x, y: player.y, r: 10, maxR: Math.max(W, H) * 1.1, alpha: 1 });
+      beep(240, 0.35, 'sawtooth', 0.12, 55);
+
+      enemies.forEach(en => {
+        en.hp -= 12;
+        spawnBurst(en.x, en.y, '#FFD95A', 8);
+      });
+      if (boss) {
+        boss.hp -= 18;
+        spawnBurst(boss.x, boss.y, '#FFD95A', 18);
+      }
+      updateHud();
+    }
+    bombBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      triggerBomb();
+    });
+
+    function spawnBurst(x, y, color, count = 10) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 1.2 + Math.random() * 3.8;
+        particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.45 + Math.random() * 0.25, maxLife: 0.7, color, size: 2.5 + Math.random() * 3 });
+      }
+    }
+
+    function firePlayerShot() {
+      beep(780, 0.045, 'square', 0.025, 420);
+      if (DAILY_CONFIG.shotType === 'twin_laser') {
+        bullets.push({ x: player.x - 10, y: player.y - 16, vx: 0, vy: -11, dmg: 1.4, color: '#7CF0FF' });
+        bullets.push({ x: player.x + 10, y: player.y - 16, vx: 0, vy: -11, dmg: 1.4, color: '#7CF0FF' });
+      } else {
+        // 3WAY ワイド弾
+        bullets.push({ x: player.x, y: player.y - 18, vx: 0, vy: -10.5, dmg: 1.2, color: '#7CF0FF' });
+        bullets.push({ x: player.x - 6, y: player.y - 14, vx: -1.8, vy: -10.0, dmg: 1.0, color: '#FFD95A' });
+        bullets.push({ x: player.x + 6, y: player.y - 14, vx: 1.8, vy: -10.0, dmg: 1.0, color: '#FFD95A' });
+      }
+    }
+
+    function spawnEnemyWave() {
+      const pattern = Math.floor(Math.random() * 3);
+      if (pattern === 0) {
+        // サイン波飛行のポリゴン機
+        const baseX = 48 + Math.random() * (W - 96);
+        for (let i = 0; i < 3; i++) {
+          enemies.push({
+            kind: 'sine', x: baseX, baseX, y: -24 - i * 38,
+            hp: 3, maxHp: 3, t: i * 0.6, speed: 2.0, shootCd: 1.2 + i * 0.4,
+            color: '#FF6B9D', radius: 15, pts: 120
+          });
+        }
+      } else if (pattern === 1) {
+        // V字編隊
+        const cx = 70 + Math.random() * (W - 140);
+        const offsets = [[-44, -24], [0, 0], [44, -24]];
+        offsets.forEach(([ox, oy], idx) => {
+          enemies.push({
+            kind: 'dive', x: cx + ox, y: -26 + oy,
+            hp: 2.5, maxHp: 2.5, t: 0, speed: 2.6, shootCd: 1.0 + idx * 0.3,
+            color: '#4CC9B0', radius: 14, pts: 100
+          });
+        });
+      } else {
+        // 重装甲キューブ（3WAY弾を撃つ）
+        enemies.push({
+          kind: 'heavy', x: 56 + Math.random() * (W - 112), y: -30,
+          hp: 9, maxHp: 9, t: 0, speed: 1.15, shootCd: 1.1,
+          color: '#FFB703', radius: 21, pts: 280
+        });
+      }
+    }
+
+    function spawnBoss() {
+      warningTimer = 2.2;
+      beep(520, 0.2, 'sawtooth', 0.09, 320);
+      setTimeout(() => beep(520, 0.2, 'sawtooth', 0.09, 320), 260);
+      boss = {
+        x: W / 2, y: -60, targetY: 132,
+        hp: DAILY_CONFIG.bossMaxHp, maxHp: DAILY_CONFIG.bossMaxHp,
+        t: 0, fireCd: 1.2, spiralAngle: 0, radius: 42
+      };
+    }
+
+    function hitPlayer() {
+      if (player.invuln > 0) return;
+      player.hp--;
+      player.invuln = 1.6;
+      shake = 12;
+      spawnBurst(player.x, player.y, '#FF4F8B', 16);
+      beep(180, 0.22, 'sawtooth', 0.12, 70);
+      updateHud();
+      if (player.hp <= 0) endGame(false);
+    }
+
+    function endGame(cleared) {
+      running = false;
+      if (score > bestScore) {
+        bestScore = score;
+        writeBest(bestScore);
+      }
+      if (cleared) {
+        beep(523, 0.12, 'triangle', 0.1);
+        setTimeout(() => beep(659, 0.12, 'triangle', 0.1), 130);
+        setTimeout(() => beep(784, 0.28, 'triangle', 0.12), 260);
+      }
+      overlay.classList.remove('hidden');
+      overlay.innerHTML =
+        '<div class="badge">' + DAILY_CONFIG.label + '</div>' +
+        '<div class="title">' + (cleared ? '🎉 STAGE CLEAR!' : '💥 GAME OVER') + '</div>' +
+        '<div class="desc" style="font-size:16px;font-weight:900;color:#FFD95A;">SCORE: ' + score + '</div>' +
+        '<div class="badge">BEST: ' + bestScore + '</div>' +
+        '<button id="retryBtn" class="start-btn">▶ もういちど出撃！</button>';
+      document.getElementById('retryBtn').addEventListener('click', startGame);
+    }
+
+    function startGame() {
+      running = true;
+      score = 0;
+      elapsed = 0;
+      shake = 0;
+      warningTimer = 0;
+      spawnCooldown = 0.6;
+      shotCooldown = 0;
+      player.x = W / 2;
+      player.y = H - 110;
+      player.targetX = player.x;
+      player.targetY = player.y;
+      player.hp = 3;
+      player.bombs = 3;
+      player.invuln = 0;
+      bullets = [];
+      enemyBullets = [];
+      enemies = [];
+      particles = [];
+      shockwaves = [];
+      boss = null;
+      overlay.classList.add('hidden');
+      updateHud();
+      lastTs = performance.now();
+      requestAnimationFrame(loop);
+    }
+
+    function update(dt) {
+      elapsed += dt;
+      gridOffset = (gridOffset + dt * 95) % 40;
+      if (shake > 0) shake = Math.max(0, shake - dt * 32);
+      if (warningTimer > 0) warningTimer = Math.max(0, warningTimer - dt);
+      if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
+
+      // Smooth player tracking
+      player.x += (player.targetX - player.x) * Math.min(1, dt * 18);
+      player.y += (player.targetY - player.y) * Math.min(1, dt * 18);
+
+      // Auto fire
+      shotCooldown -= dt;
+      if (shotCooldown <= 0) {
+        firePlayerShot();
+        shotCooldown = 0.14;
+      }
+
+      // Stage enemies or Boss spawn
+      if (!boss) {
+        if (elapsed >= DAILY_CONFIG.stageSeconds) {
+          spawnBoss();
+        } else {
+          spawnCooldown -= dt;
+          if (spawnCooldown <= 0) {
+            spawnEnemyWave();
+            spawnCooldown = Math.max(0.75, 1.55 - elapsed * 0.015);
+          }
+        }
+      }
+
+      // Stars
+      for (const s of stars) {
+        s.y += (65 + s.z * 90) * dt;
+        if (s.y > H + 10) { s.y = -10; s.x = Math.random() * W; }
+      }
+
+      // Player bullets
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx * dt * 60;
+        b.y += b.vy * dt * 60;
+        if (b.y < -20 || b.x < -20 || b.x > W + 20) bullets.splice(i, 1);
+      }
+
+      // Enemies
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const en = enemies[i];
+        en.t += dt;
+        en.y += en.speed * dt * 60;
+        if (en.kind === 'sine') en.x = en.baseX + Math.sin(en.t * 3.5) * 48;
+
+        en.shootCd -= dt;
+        if (en.shootCd <= 0 && en.y > 20 && en.y < H * 0.65) {
+          const ang = Math.atan2(player.y - en.y, player.x - en.x);
+          if (en.kind === 'heavy') {
+            for (const off of [-0.28, 0, 0.28]) {
+              enemyBullets.push({ x: en.x, y: en.y + 12, vx: Math.cos(ang + off) * 3.1, vy: Math.sin(ang + off) * 3.1, r: 5, color: '#FFD95A' });
+            }
+            en.shootCd = 1.45;
+          } else {
+            enemyBullets.push({ x: en.x, y: en.y + 10, vx: Math.cos(ang) * 3.4, vy: Math.sin(ang) * 3.4, r: 4.5, color: '#FF6B9D' });
+            en.shootCd = 1.65;
+          }
+        }
+
+        // Bullet hit check
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const b = bullets[j];
+          const dx = b.x - en.x, dy = b.y - en.y;
+          if (dx * dx + dy * dy < (en.radius + 7) * (en.radius + 7)) {
+            en.hp -= b.dmg;
+            bullets.splice(j, 1);
+            spawnBurst(b.x, b.y, '#FFFFFF', 3);
+            if (en.hp <= 0) break;
+          }
+        }
+
+        // Player collision
+        const pdx = player.x - en.x, pdy = player.y - en.y;
+        if (pdx * pdx + pdy * pdy < (en.radius + 11) * (en.radius + 11)) {
+          en.hp = 0;
+          hitPlayer();
+        }
+
+        if (en.hp <= 0) {
+          score += en.pts;
+          spawnBurst(en.x, en.y, en.color, 12);
+          beep(320, 0.08, 'triangle', 0.06, 120);
+          enemies.splice(i, 1);
+        } else if (en.y > H + 40) {
+          enemies.splice(i, 1);
+        }
+      }
+
+      // Boss update
+      if (boss) {
+        boss.t += dt;
+        if (boss.y < boss.targetY) {
+          boss.y += 90 * dt;
+        } else {
+          boss.x = W / 2 + Math.sin(boss.t * 1.15) * (W * 0.28);
+          boss.fireCd -= dt;
+          if (boss.fireCd <= 0) {
+            if (Math.floor(boss.t / 4) % 2 === 0) {
+              // 渦巻き弾幕
+              for (let k = 0; k < 6; k++) {
+                const a = boss.spiralAngle + (Math.PI * 2 * k) / 6;
+                enemyBullets.push({ x: boss.x, y: boss.y + 18, vx: Math.cos(a) * 2.9, vy: Math.sin(a) * 2.9, r: 5.5, color: '#FF4F8B' });
+              }
+              boss.spiralAngle += 0.34;
+              boss.fireCd = 0.34;
+            } else {
+              // プレイヤー狙い5WAY扇状弾
+              const aim = Math.atan2(player.y - boss.y, player.x - boss.x);
+              for (const off of [-0.42, -0.21, 0, 0.21, 0.42]) {
+                enemyBullets.push({ x: boss.x, y: boss.y + 22, vx: Math.cos(aim + off) * 3.7, vy: Math.sin(aim + off) * 3.7, r: 5.5, color: '#FFD95A' });
+              }
+              boss.fireCd = 0.72;
+            }
+          }
+        }
+
+        // Player bullets vs Boss
+        for (let j = bullets.length - 1; j >= 0; j--) {
+          const b = bullets[j];
+          const dx = b.x - boss.x, dy = b.y - boss.y;
+          if (dx * dx + dy * dy < (boss.radius + 8) * (boss.radius + 8)) {
+            boss.hp -= b.dmg;
+            score += 15;
+            bullets.splice(j, 1);
+            spawnBurst(b.x, b.y, '#7CF0FF', 3);
+            if (boss.hp <= 0) {
+              score += 3000;
+              shake = 18;
+              spawnBurst(boss.x, boss.y, '#FFD95A', 36);
+              spawnBurst(boss.x, boss.y, '#FF4F8B', 28);
+              boss = null;
+              updateHud();
+              endGame(true);
+              return;
+            }
+          }
+        }
+      }
+
+      // Enemy bullets
+      for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        const eb = enemyBullets[i];
+        eb.x += eb.vx * dt * 60;
+        eb.y += eb.vy * dt * 60;
+        const dx = eb.x - player.x, dy = eb.y - player.y;
+        if (dx * dx + dy * dy < (eb.r + 7) * (eb.r + 7)) {
+          enemyBullets.splice(i, 1);
+          hitPlayer();
+          continue;
+        }
+        if (eb.y > H + 20 || eb.y < -20 || eb.x < -20 || eb.x > W + 20) {
+          enemyBullets.splice(i, 1);
+        }
+      }
+
+      // Particles & Shockwaves
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt * 60;
+        p.y += p.vy * dt * 60;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.r += 900 * dt;
+        sw.alpha = Math.max(0, 1 - sw.r / sw.maxR);
+        if (sw.alpha <= 0) shockwaves.splice(i, 1);
+      }
+
+      updateHud();
+    }
+
+    function drawPerspectiveGrid() {
+      // スターフォックス風ネオンパースグリッド
+      const horizonY = H * 0.16;
+      ctx.strokeStyle = 'rgba(108, 92, 231, 0.28)';
+      ctx.lineWidth = 1;
+      for (let x = -W; x <= W * 2; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(W / 2 + (x - W / 2) * 0.15, horizonY);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 12; i++) {
+        const p = ((i * 40 + gridOffset) % 480) / 480;
+        const y = horizonY + p * p * (H - horizonY);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+      }
+    }
+
+    function draw() {
+      ctx.save();
+      if (shake > 0) {
+        ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+      }
+
+      // Space gradient
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#0D1024');
+      grad.addColorStop(0.55, '#191D3A');
+      grad.addColorStop(1, '#231942');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      drawPerspectiveGrid();
+
+      // Stars
+      ctx.fillStyle = '#FFFFFF';
+      for (const s of stars) {
+        ctx.globalAlpha = Math.min(1, s.z * 0.55);
+        ctx.fillRect(s.x % W, s.y, s.z * 1.6, s.z * 3.5);
+      }
+      ctx.globalAlpha = 1;
+
+      // Shockwaves
+      for (const sw of shockwaves) {
+        ctx.strokeStyle = 'rgba(255, 217, 90,' + sw.alpha + ')';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Player Bullets
+      for (const b of bullets) {
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.roundRect(b.x - 3, b.y - 10, 6, 18, 3);
+        ctx.fill();
+      }
+
+      // Enemies (ローポリ幾何学風)
+      for (const en of enemies) {
+        ctx.save();
+        ctx.translate(en.x, en.y);
+        ctx.fillStyle = en.color;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        if (en.kind === 'heavy') {
+          ctx.rotate(en.t * 1.4);
+          ctx.rect(-18, -18, 36, 36);
+        } else {
+          ctx.moveTo(0, 16);
+          ctx.lineTo(-15, -12);
+          ctx.lineTo(0, -6);
+          ctx.lineTo(15, -12);
+          ctx.closePath();
+        }
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Boss (回転する巨大多角形コア)
+      if (boss) {
+        ctx.save();
+        ctx.translate(boss.x, boss.y);
+        ctx.rotate(boss.t * 0.7);
+        ctx.fillStyle = '#FF4F8B';
+        ctx.strokeStyle = '#FFD95A';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI * 2 * i) / 6;
+          const rx = Math.cos(a) * boss.radius;
+          const ry = Math.sin(a) * boss.radius;
+          if (i === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner core
+        ctx.fillStyle = '#7CF0FF';
+        ctx.beginPath();
+        ctx.arc(0, 0, 15 + Math.sin(boss.t * 6) * 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Enemy Bullets
+      for (const eb of enemyBullets) {
+        ctx.fillStyle = eb.color;
+        ctx.beginPath();
+        ctx.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      // Player (ポップ紙飛行機スターファイター)
+      if (player.invuln <= 0 || Math.floor(player.invuln * 16) % 2 === 0) {
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        // Engine glow
+        ctx.fillStyle = '#FFD95A';
+        ctx.beginPath();
+        ctx.moveTo(-5, 16);
+        ctx.lineTo(0, 26 + Math.random() * 8);
+        ctx.lineTo(5, 16);
+        ctx.closePath();
+        ctx.fill();
+
+        // Paper-plane wings
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = '#7CF0FF';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -22);
+        ctx.lineTo(-20, 16);
+        ctx.lineTo(0, 10);
+        ctx.lineTo(20, 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Center fold
+        ctx.fillStyle = '#A29BFE';
+        ctx.beginPath();
+        ctx.moveTo(0, -22);
+        ctx.lineTo(0, 10);
+        ctx.lineTo(8, 13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Particles
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+
+      // Boss warning banner
+      if (warningTimer > 0 && Math.floor(warningTimer * 8) % 2 === 0) {
+        ctx.fillStyle = 'rgba(255, 79, 139, 0.88)';
+        ctx.fillRect(0, H * 0.36, W, 56);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 22px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚠ WARNING: BOSS APPROACHING ⚠', W / 2, H * 0.36 + 36);
+      }
+
+      ctx.restore();
+    }
+
+    function loop(ts) {
+      if (!running) return;
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      update(dt);
+      draw();
+      if (running) requestAnimationFrame(loop);
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    draw();
+  </script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="ネタで一時の安らぎを — ポストに届く小さなひとやすみ便「ポスト日和」（広告なし・無料）">
+  <meta name="theme-color" content="#FF6B57">
+
+  <!-- iOS / PWA meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ポスト日和">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>ポスト日和 — ネタで一時の安らぎを</title>
+  <link rel="manifest" href="manifest.json">
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(180deg, #E8F7FF 0%, #FFF8EC 55%, #FFEED6 100%);
+      font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "Noto Sans JP", sans-serif;
+    }
+    #loading-splash {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      color: #2D2638;
+      z-index: 9999;
+      transition: opacity 0.3s ease;
+    }
+    #loading-splash img {
+      width: 96px;
+      height: 96px;
+      border-radius: 24px;
+      border: 3px solid #2D2638;
+      box-shadow: 0 5px 0 #2D2638;
+      animation: bob 1.5s ease-in-out infinite;
+    }
+    #loading-splash .title {
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+    }
+    #loading-splash .sub {
+      font-size: 12px;
+      color: #6B6078;
+      font-weight: 700;
+    }
+    @keyframes bob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+  </style>
+</head>
+<body>
+  <div id="loading-splash" aria-label="読み込み中">
+    <img src="icons/Icon-192.png" alt="ポスト日和" />
+    <div class="title">ポスト日和</div>
+    <div class="sub">お手紙を届けています...</div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var el = document.getElementById('loading-splash');
+      if (el) {
+        el.style.opacity = '0';
+        setTimeout(function () { el.remove(); }, 320);
+      }
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

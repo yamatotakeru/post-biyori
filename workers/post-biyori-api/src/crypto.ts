@@ -1,0 +1,152 @@
+/**
+ * Pure Web Crypto utilities for Post Biyori Cloudflare Worker:
+ *  - HMAC-SHA256 timestamped request signing (Worker -> GAS)
+ *  - AES-256-GCM envelope decryption (Drive encrypted catalog/packages -> plaintext JSON)
+ */
+
+export interface EncryptedEnvelope {
+  encrypted: true;
+  alg: string;
+  v?: number;
+  iv: string;
+  tag: string;
+  data: string;
+}
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+export function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64.trim());
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export function bytesToHex(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+/**
+ * Computes the HMAC-SHA256 hex signature matching `tools/gas_drive_relay.gs`:
+ * canonical = `${ts}:${action}:${id}:${file}`
+ */
+export async function computeGasHmacSignature(params: {
+  timestampSeconds: number;
+  action: string;
+  id?: string;
+  file?: string;
+  hmacSecret: string;
+}): Promise<string> {
+  const canonical = `${params.timestampSeconds}:${params.action}:${params.id ?? ""}:${params.file ?? ""}`;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    textEncoder.encode(params.hmacSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sigBuf = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    textEncoder.encode(canonical),
+  );
+  return bytesToHex(new Uint8Array(sigBuf));
+}
+
+/**
+ * Builds a signed GAS Web App URL with `action`, optional `id`/`file`, `ts`, and `sig`.
+ */
+export async function buildSignedGasUrl(params: {
+  gasUrl: string;
+  hmacSecret: string;
+  action: "catalog" | "item";
+  id?: string;
+  file?: string;
+  timestampSeconds?: number;
+}): Promise<string> {
+  const ts = params.timestampSeconds ?? Math.floor(Date.now() / 1000);
+  const url = new URL(params.gasUrl);
+  url.searchParams.set("action", params.action);
+  if (params.id) url.searchParams.set("id", params.id);
+  if (params.file) url.searchParams.set("file", params.file);
+
+  if (params.hmacSecret.trim().length > 0) {
+    const sig = await computeGasHmacSignature({
+      timestampSeconds: ts,
+      action: params.action,
+      id: params.id ?? "",
+      file: params.file ?? "",
+      hmacSecret: params.hmacSecret.trim(),
+    });
+    url.searchParams.set("ts", String(ts));
+    url.searchParams.set("sig", sig);
+  }
+  return url.toString();
+}
+
+export function isEncryptedEnvelope(value: unknown): value is EncryptedEnvelope {
+  if (!value || typeof value !== "object") return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    obj.encrypted === true &&
+    typeof obj.alg === "string" &&
+    typeof obj.iv === "string" &&
+    typeof obj.tag === "string" &&
+    typeof obj.data === "string"
+  );
+}
+
+/**
+ * Decrypts a `tools/build_catalog.py` AES-256-GCM v1 envelope.
+ * If the payload is already plaintext, returns it unchanged.
+ */
+export async function decodeEnvelope(
+  payload: unknown,
+  aesKeyBase64: string,
+): Promise<unknown> {
+  if (!isEncryptedEnvelope(payload)) {
+    return payload;
+  }
+  if (payload.alg !== "AES-256-GCM") {
+    throw new Error(`Unsupported cipher: ${payload.alg}`);
+  }
+  if (!aesKeyBase64.trim()) {
+    throw new Error("AES_KEY secret is not configured");
+  }
+
+  const keyBytes = base64ToBytes(aesKeyBase64);
+  if (keyBytes.length !== 32) {
+    throw new Error("Invalid AES-256 key length");
+  }
+
+  const iv = base64ToBytes(payload.iv);
+  const cipherBytes = base64ToBytes(payload.data);
+  const tagBytes = base64ToBytes(payload.tag);
+
+  // Web Crypto AES-GCM expects ciphertext concatenated with the 16-byte auth tag.
+  const combined = new Uint8Array(cipherBytes.length + tagBytes.length);
+  combined.set(cipherBytes, 0);
+  combined.set(tagBytes, cipherBytes.length);
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    keyBytes,
+    { name: "AES-GCM" },
+    false,
+    ["decrypt"],
+  );
+
+  const clearBuf = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv },
+    key,
+    combined,
+  );
+  return JSON.parse(textDecoder.decode(clearBuf));
+}

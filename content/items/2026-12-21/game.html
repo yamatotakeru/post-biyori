@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>おちてくる手紙キャッチ！</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    body {
+      margin: 0;
+      padding: 10px;
+      font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", system-ui, sans-serif;
+      background: #F4FFFD;
+      color: #2D2638;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      height: 100vh;
+      overflow: hidden;
+    }
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #FFFFFF;
+      border: 2.5px solid #2D2638;
+      border-radius: 16px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .stage {
+      position: relative;
+      flex: 1;
+      border-radius: 20px;
+      border: 2.5px solid #2D2638;
+      background: linear-gradient(180deg, #DDF4FF 0%, #FFF8E7 100%);
+      overflow: hidden;
+      touch-action: none;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-align: center;
+      padding: 16px;
+      z-index: 10;
+    }
+    .overlay.hidden { display: none; }
+    .btn {
+      margin-top: 6px;
+      padding: 10px 24px;
+      border-radius: 999px;
+      border: 2.5px solid #2D2638;
+      background: #FF6B57;
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 900;
+      box-shadow: 0 3px 0 #2D2638;
+      cursor: pointer;
+    }
+    .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #2D2638; }
+    .item {
+      position: absolute;
+      font-size: 32px;
+      line-height: 1;
+      padding: 6px;
+      cursor: pointer;
+      transition: transform 0.08s;
+    }
+    .item:active { transform: scale(1.25); }
+    .pop {
+      position: absolute;
+      font-size: 14px;
+      font-weight: 900;
+      pointer-events: none;
+      animation: floatUp 0.45s ease-out forwards;
+    }
+    @keyframes floatUp {
+      0% { transform: translateY(0); opacity: 1; }
+      100% { transform: translateY(-24px); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <span>スコア: <span id="score">0</span></span>
+    <span>のこり: <span id="time">15</span>秒</span>
+    <span>ベスト: <span id="best">0</span></span>
+  </div>
+  <div id="stage" class="stage">
+    <div id="overlay" class="overlay">
+      <div style="font-size:32px;">✉️✨</div>
+      <div style="font-size:15px;font-weight:900;">おちてくる手紙をタップ！</div>
+      <div style="font-size:12px;color:#6B6078;">🌟つき手紙は 3ポイント！</div>
+      <button id="startBtn" class="btn">▶ スタート！</button>
+    </div>
+  </div>
+  <script>
+    const stage = document.getElementById('stage');
+    const overlay = document.getElementById('overlay');
+    const scoreEl = document.getElementById('score');
+    const timeEl = document.getElementById('time');
+    const bestEl = document.getElementById('best');
+    function readBest() {
+      try {
+        return Number(localStorage.getItem('post_biyori_catch_best') || 0);
+      } catch (_) {
+        return 0;
+      }
+    }
+    function writeBest(v) {
+      try {
+        localStorage.setItem('post_biyori_catch_best', String(v));
+      } catch (_) {}
+    }
+    let best = readBest();
+    bestEl.textContent = best;
+
+    let running = false, score = 0, timeLeft = 15, items = [];
+    let spawnTimer = null, clockTimer = null, rafId = null;
+
+    function clearAll() {
+      running = false;
+      clearInterval(spawnTimer);
+      clearInterval(clockTimer);
+      cancelAnimationFrame(rafId);
+      items.forEach(it => it.el.remove());
+      items = [];
+    }
+
+    function spawn() {
+      if (!running) return;
+      const isGold = Math.random() < 0.25;
+      const el = document.createElement('div');
+      el.className = 'item';
+      el.textContent = isGold ? '🌟' : '✉️';
+      const maxX = Math.max(24, stage.clientWidth - 52);
+      const x = 10 + Math.random() * maxX;
+      const speed = (isGold ? 2.4 : 1.55) + Math.random() * 0.9;
+      const item = { el, x, y: -42, speed, pts: isGold ? 3 : 1, caught: false };
+      el.style.left = x + 'px';
+      el.style.top = '-42px';
+      el.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        if (!running || item.caught) return;
+        item.caught = true;
+        score += item.pts;
+        scoreEl.textContent = score;
+        const pop = document.createElement('div');
+        pop.className = 'pop';
+        pop.textContent = isGold ? '+3✨' : '+1';
+        pop.style.left = item.x + 'px';
+        pop.style.top = item.y + 'px';
+        pop.style.color = isGold ? '#FF6B57' : '#2D2638';
+        stage.appendChild(pop);
+        setTimeout(() => pop.remove(), 450);
+        el.remove();
+      });
+      stage.appendChild(el);
+      items.push(item);
+    }
+
+    function loop() {
+      if (!running) return;
+      const h = stage.clientHeight;
+      items = items.filter(it => {
+        if (it.caught) return false;
+        it.y += it.speed;
+        it.el.style.top = it.y + 'px';
+        if (it.y > h + 30) {
+          it.el.remove();
+          return false;
+        }
+        return true;
+      });
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function start() {
+      clearAll();
+      running = true;
+      score = 0;
+      timeLeft = 15;
+      scoreEl.textContent = '0';
+      timeEl.textContent = '15';
+      overlay.classList.add('hidden');
+      spawn();
+      spawnTimer = setInterval(spawn, 540);
+      clockTimer = setInterval(() => {
+        timeLeft--;
+        timeEl.textContent = timeLeft;
+        if (timeLeft <= 0) {
+          clearAll();
+          if (score > best) {
+            best = score;
+            bestEl.textContent = best;
+            writeBest(best);
+          }
+          overlay.classList.remove('hidden');
+          overlay.innerHTML =
+            '<div style="font-size:32px;">🎉</div>' +
+            '<div style="font-size:18px;font-weight:900;">' + score + ' ポイント！</div>' +
+            '<div style="font-size:12px;color:#6B6078;">' + (score >= 15 ? 'すごい！配達マスター！' : 'ナイスひとやすみ♪') + '</div>' +
+            '<button id="retryBtn" class="btn">もういちど遊ぶ</button>';
+          document.getElementById('retryBtn').addEventListener('click', start);
+        }
+      }, 1000);
+      rafId = requestAnimationFrame(loop);
+    }
+
+    document.getElementById('startBtn').addEventListener('click', start);
+  </script>
+</body>
+</html>

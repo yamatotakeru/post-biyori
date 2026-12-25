@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>てくてくラン</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #FFFDF7;
+      font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", monospace, sans-serif;
+      color: #2D2638;
+      touch-action: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .hud {
+      position: fixed;
+      top: 16px;
+      right: 18px;
+      display: flex;
+      gap: 14px;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      pointer-events: none;
+    }
+    .hi { color: #8A8199; }
+    .hint {
+      position: fixed;
+      left: 50%;
+      bottom: 34px;
+      transform: translateX(-50%);
+      font-size: 13px;
+      font-weight: 700;
+      color: #8A8199;
+      pointer-events: none;
+      text-align: center;
+      width: 90%;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="hud">
+    <span class="hi">HI <span id="hi">00000</span></span>
+    <span id="sc">00000</span>
+  </div>
+  <div id="hint" class="hint">画面のどこをタップしてもジャンプ（長押しで高く）</div>
+
+  <script>
+    function readHi() {
+      try { return Number(localStorage.getItem('post_biyori_run_hi') || 0); } catch (_) { return 0; }
+    }
+    function writeHi(v) {
+      try { localStorage.setItem('post_biyori_run_hi', String(v)); } catch (_) {}
+    }
+
+    let audioCtx = null;
+    function sfx(freq, dur, slide) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = 'square';
+        o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        if (slide) o.frequency.exponentialRampToValueAtTime(slide, audioCtx.currentTime + dur);
+        g.gain.setValueAtTime(0.045, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start();
+        o.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const scEl = document.getElementById('sc');
+    const hiEl = document.getElementById('hi');
+    const hintEl = document.getElementById('hint');
+
+    let W = 390, H = 740, groundY = 460;
+    const runner = { x: 58, y: 0, w: 28, h: 36, vy: 0, onGround: true };
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      // 縦画面で見やすく・下の余白で片手親指タップしやすい高さに地面を配置
+      groundY = Math.floor(H * 0.62);
+      runner.x = Math.max(44, Math.floor(W * 0.14));
+      if (runner.onGround) {
+        runner.y = groundY - runner.h;
+      }
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    let state = 'ready'; // 'ready' | 'play' | 'over'
+    let score = 0;
+    let hi = readHi();
+    let lastMilestone = 0;
+    let speed = 235;
+    let holdJump = false;
+    let gameOverLock = 0;
+    let spawnDist = 220;
+    let legPhase = 0;
+    let groundDots = [];
+    let clouds = [];
+    let obstacles = [];
+
+    function pad5(n) { return String(Math.floor(n)).padStart(5, '0'); }
+    hiEl.textContent = pad5(hi);
+
+    for (let i = 0; i < 20; i++) {
+      groundDots.push({ x: Math.random() * 520, w: 4 + Math.random() * 12, dy: 8 + Math.random() * 18 });
+    }
+    for (let i = 0; i < 4; i++) {
+      clouds.push({ x: i * 130 + Math.random() * 50, y: 120 + Math.random() * 130, w: 36 + Math.random() * 26 });
+    }
+
+    function resetGame() {
+      state = 'play';
+      score = 0;
+      lastMilestone = 0;
+      // 縦画面の横幅でも無理なく見て反応できるテンポに調整
+      speed = 235;
+      spawnDist = 210;
+      obstacles = [];
+      runner.y = groundY - runner.h;
+      runner.vy = 0;
+      runner.onGround = true;
+      hintEl.textContent = '';
+    }
+
+    function jump() {
+      if (state === 'ready') {
+        resetGame();
+        runner.vy = -530;
+        runner.onGround = false;
+        sfx(440, 0.08, 660);
+        return;
+      }
+      if (state === 'over') {
+        if (performance.now() > gameOverLock) {
+          resetGame();
+          sfx(440, 0.07, 580);
+        }
+        return;
+      }
+      if (runner.onGround) {
+        runner.vy = -535;
+        runner.onGround = false;
+        sfx(440, 0.08, 660);
+      }
+    }
+
+    window.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      holdJump = true;
+      jump();
+    });
+    window.addEventListener('pointerup', () => { holdJump = false; });
+    window.addEventListener('pointercancel', () => { holdJump = false; });
+
+    function spawnObstacle() {
+      const canFly = score > 200 && Math.random() < 0.24;
+      if (canFly) {
+        const high = Math.random() < 0.5;
+        obstacles.push({
+          kind: 'bird',
+          x: W + 26,
+          y: groundY - (high ? 68 : 40),
+          w: 30,
+          h: 20,
+          flap: 0
+        });
+      } else {
+        const count = Math.random() < 0.32 ? 2 : 1;
+        const tall = Math.random() < 0.45;
+        const w = count === 2 ? 32 : (tall ? 19 : 22);
+        const h = tall ? 44 : 28;
+        obstacles.push({
+          kind: 'block',
+          x: W + 26,
+          y: groundY - h,
+          w,
+          h
+        });
+      }
+    }
+
+    let lastTs = performance.now();
+    function loop(ts) {
+      const dt = Math.min(0.04, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      if (state === 'ready') {
+        runner.y = groundY - runner.h;
+      } else if (state === 'play') {
+        speed = Math.min(440, speed + dt * 6.5);
+        score += dt * (speed / 20);
+        scEl.textContent = pad5(score);
+
+        const milestone = Math.floor(score / 100);
+        if (milestone > lastMilestone) {
+          lastMilestone = milestone;
+          sfx(720, 0.07);
+          setTimeout(() => sfx(960, 0.1), 75);
+        }
+
+        const gravity = (runner.vy < 0 && holdJump) ? 1280 : 1980;
+        runner.vy += gravity * dt;
+        runner.y += runner.vy * dt;
+        if (runner.y >= groundY - runner.h) {
+          runner.y = groundY - runner.h;
+          runner.vy = 0;
+          runner.onGround = true;
+        }
+        legPhase += dt * (speed / 22);
+
+        for (const d of groundDots) {
+          d.x -= speed * dt;
+          if (d.x < -20) d.x = W + Math.random() * 40;
+        }
+        for (const c of clouds) {
+          c.x -= speed * 0.15 * dt;
+          if (c.x < -80) { c.x = W + 30; c.y = 100 + Math.random() * (groundY - 220); }
+        }
+
+        spawnDist -= speed * dt;
+        if (spawnDist <= 0) {
+          spawnObstacle();
+          const minGap = Math.max(175, speed * 0.72);
+          spawnDist = minGap + Math.random() * 145;
+        }
+
+        const rx = runner.x + 5, ry = runner.y + 4, rw = runner.w - 10, rh = runner.h - 6;
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const ob = obstacles[i];
+          ob.x -= speed * dt;
+          if (ob.kind === 'bird') ob.flap += dt * 10;
+          if (ob.x + ob.w < -20) {
+            obstacles.splice(i, 1);
+            continue;
+          }
+          if (rx < ob.x + ob.w - 4 && rx + rw > ob.x + 4 && ry < ob.y + ob.h - 3 && ry + rh > ob.y + 3) {
+            state = 'over';
+            gameOverLock = performance.now() + 260;
+            sfx(210, 0.16, 95);
+            if (Math.floor(score) > hi) {
+              hi = Math.floor(score);
+              writeHi(hi);
+              hiEl.textContent = pad5(hi);
+            }
+            hintEl.textContent = 'タップでもういちど走る';
+          }
+        }
+      }
+
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function draw() {
+      ctx.fillStyle = '#FFFDF7';
+      ctx.fillRect(0, 0, W, H);
+
+      // Minimal clouds
+      ctx.fillStyle = '#EFECE4';
+      for (const c of clouds) {
+        ctx.beginPath();
+        ctx.roundRect(c.x, c.y, c.w, 12, 6);
+        ctx.fill();
+      }
+
+      // Ground line & pebbles
+      ctx.strokeStyle = '#2D2638';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      ctx.lineTo(W, groundY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#C9C2D3';
+      for (const d of groundDots) {
+        ctx.fillRect(d.x, groundY + d.dy, d.w, 2);
+      }
+
+      // Soft thumb tap zone guide when waiting to start
+      if (state === 'ready') {
+        ctx.fillStyle = '#2D2638';
+        ctx.font = '900 18px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('てくてくラン', W / 2, groundY - 120);
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.fillStyle = '#6B6078';
+        ctx.fillText('TAP TO START', W / 2, groundY - 94);
+      }
+
+      // Obstacles
+      ctx.fillStyle = '#4A4359';
+      for (const ob of obstacles) {
+        if (ob.kind === 'block') {
+          ctx.beginPath();
+          ctx.roundRect(ob.x, ob.y, ob.w, ob.h, 5);
+          ctx.fill();
+        } else {
+          const wingY = Math.sin(ob.flap) > 0 ? -6 : 6;
+          ctx.beginPath();
+          ctx.moveTo(ob.x, ob.y + 10);
+          ctx.lineTo(ob.x + 15, ob.y + 3);
+          ctx.lineTo(ob.x + 30, ob.y + 10);
+          ctx.lineTo(ob.x + 15, ob.y + 17);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#4A4359';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(ob.x + 13, ob.y + 10);
+          ctx.lineTo(ob.x + 19, ob.y + 10 + wingY);
+          ctx.stroke();
+        }
+      }
+
+      // Runner
+      ctx.save();
+      ctx.translate(runner.x, runner.y);
+      ctx.fillStyle = '#2D2638';
+      ctx.beginPath();
+      ctx.roundRect(0, 0, runner.w, runner.h - 7, 8);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFDF7';
+      ctx.fillRect(runner.w - 9, 8, 4, 4);
+
+      ctx.fillStyle = '#2D2638';
+      const step = runner.onGround ? Math.sin(legPhase) * 4 : 0;
+      ctx.fillRect(5, runner.h - 8, 5, 8 + (step > 0 ? 0 : -3));
+      ctx.fillRect(runner.w - 10, runner.h - 8, 5, 8 + (step < 0 ? 0 : -3));
+      ctx.restore();
+
+      // Simple Game Over stamp
+      if (state === 'over') {
+        ctx.fillStyle = '#2D2638';
+        ctx.font = '900 24px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('GAME OVER', W / 2, groundY - 115);
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.fillStyle = '#6B6078';
+        ctx.fillText('TAP TO RETRY', W / 2, groundY - 90);
+      }
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

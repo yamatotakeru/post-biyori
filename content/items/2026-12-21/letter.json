@@ -1,0 +1,16 @@
+{
+  "id": "2026-12-21",
+  "date": "2026-12-21",
+  "displayDate": "12月21日",
+  "genre": "ミニゲーム",
+  "type": "interactive",
+  "title": "おちてくる手紙キャッチ！15秒チャレンジ",
+  "subtitle": "WebViewでそのまま遊べる特別便",
+  "envelopeColor": "#E4F9F5",
+  "envelopeFlapColor": "#A8EFE0",
+  "stampColor": "#2EC4B6",
+  "stampIcon": "🎮",
+  "paperColor": "#F4FFFD",
+  "htmlFile": "game.html",
+  "ps": "このミニゲームは1つのHTMLファイルとして端末内にそのまま保存できます！"
+}

@@ -1,0 +1,6 @@
+# Copy to android/key.properties (ignored by git) or run:
+#   python3 tools/init_android_signing.py
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=upload
+storeFile=../../secrets/upload-keystore.jks

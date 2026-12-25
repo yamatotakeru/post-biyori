@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "post-biyori-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.2
+    }
+  },
+  "vars": {
+    // Comma-separated allowed browser origins
+    "ALLOWED_ORIGINS": "https://yamatotakeru.github.io,http://localhost:*,http://127.0.0.1:*",
+    "CACHE_TTL_SECONDS": "300"
+  }
+  // Secrets (NEVER put these in wrangler.jsonc; set via `npx wrangler secret put <NAME>`):
+  //   - GAS_URL      : Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec)
+  //   - HMAC_SECRET  : Shared secret matching Apps Script property `HMAC_SECRET`
+  //   - AES_KEY      : Base64-encoded 32-byte AES-256-GCM key matching `secrets/delivery_keys.json`
+}

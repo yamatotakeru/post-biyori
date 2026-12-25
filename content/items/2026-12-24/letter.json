@@ -1,0 +1,22 @@
+{
+  "id": "2026-12-24",
+  "date": "2026-12-24",
+  "displayDate": "12月24日",
+  "genre": "ミニゲーム",
+  "type": "interactive",
+  "gameMode": "fullscreen",
+  "gameOrientation": "portrait",
+  "title": "スターレター60 — 1分ボスシューティング",
+  "subtitle": "全画面でガッツリ遊べる1分間シューティング",
+  "envelopeColor": "#E6E4FF",
+  "envelopeFlapColor": "#C4BFFF",
+  "stampColor": "#6C5CE7",
+  "stampIcon": "🚀",
+  "paperColor": "#F7F6FF",
+  "htmlFile": "game.html",
+  "body": [
+    "1本指ドラッグで自機を操作（オート連射）、ボムボタンで敵弾を一掃！",
+    "約45秒進むと巨大ボスが出現。日替わり設定で弾幕・ボム・ボス攻撃を差し替えられる設計です。"
+  ],
+  "ps": "本日の装備：3WAYワイド弾 ／ ノヴァ衝撃波ボム ／ 渦巻き＆扇状弾ボス"
+}

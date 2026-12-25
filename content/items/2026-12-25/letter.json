@@ -1,0 +1,22 @@
+{
+  "id": "2026-12-25",
+  "date": "2026-12-25",
+  "displayDate": "12月25日",
+  "genre": "ミニゲーム",
+  "type": "interactive",
+  "gameMode": "fullscreen",
+  "gameOrientation": "portrait",
+  "title": "てくてくラン — ながら横スクロール",
+  "subtitle": "縦画面のまま片手で遊べるシンプル横スクロール",
+  "envelopeColor": "#E3F6E8",
+  "envelopeFlapColor": "#B9E8C7",
+  "stampColor": "#2EC4B6",
+  "stampIcon": "🏃",
+  "paperColor": "#F7FDF9",
+  "htmlFile": "game.html",
+  "body": [
+    "Google の恐竜ゲームみたいに、縦画面のまま画面タップだけで跳び越える超シンプル設計。",
+    "短押しで小ジャンプ、長押しで大ジャンプ。なにも考えずにながらでどうぞ。"
+  ],
+  "ps": "持ち替え不要の縦画面仕様（ゲームオーバーもタップ1回で即リスタート！）"
+}

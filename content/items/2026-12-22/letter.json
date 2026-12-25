@@ -1,0 +1,21 @@
+{
+  "id": "2026-12-22",
+  "date": "2026-12-22",
+  "displayDate": "12月22日",
+  "genre": "シュール",
+  "type": "visual",
+  "title": "やる気ゼロペンギンの、今週の助言",
+  "subtitle": "AI 2コマ・イラスト便り",
+  "envelopeColor": "#FFF4C2",
+  "envelopeFlapColor": "#FFE27A",
+  "stampColor": "#FFB703",
+  "stampIcon": "🐧",
+  "paperColor": "#FFFDF2",
+  "illustrationKey": "penguin",
+  "caption": "「がんばりすぎると、だいたいお腹がすく。なので3割くらいの力で氷をすべるのがちょうどいい。」",
+  "body": [
+    "あさ：やる気 0%（まずは横になって様子を見る）",
+    "ひる：3割の力で氷をスーーッとすべる"
+  ],
+  "ps": "AI編集長より：ペンギンはきょうも横向きに寝ています。"
+}

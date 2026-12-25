@@ -1,0 +1,5 @@
+# Copy to .dev.vars for local `npm run dev` (git-ignored).
+# For production, set secrets via `npx wrangler secret put <NAME>`.
+GAS_URL=https://script.google.com/macros/s/REPLACE_WITH_YOUR_GAS_ID/exec
+HMAC_SECRET=REPLACE_WITH_YOUR_HMAC_SECRET
+AES_KEY=REPLACE_WITH_YOUR_BASE64_AES_256_KEY
