@@ -19,12 +19,13 @@
     // Comma-separated allowed browser origins
     "ALLOWED_ORIGINS": "https://yamatotakeru.github.io,http://localhost:*,http://127.0.0.1:*",
     "CACHE_TTL_SECONDS": "300"
-  }
-  // Workers KV binding (add after running `npx wrangler kv namespace create CONTENT_KV`):
-  // "kv_namespaces": [
-  //   { "binding": "CONTENT_KV", "id": "<YOUR_KV_NAMESPACE_ID>" }
-  // ],
-  //
+  },
+  "kv_namespaces": [
+    {
+      "binding": "CONTENT_KV",
+      "id": "3e20ecd72b5f490887a36fb7cff56363"
+    }
+  ]
   // Secrets (NEVER put these in wrangler.jsonc; set via `npx wrangler secret put <NAME>`):
   //   - AES_KEY           : Base64-encoded 32-byte AES-256-GCM key matching `secrets/delivery_keys.json`
   //   - ADMIN_HMAC_SECRET : Hex secret for `/admin/publish` & `/admin/delete` matching `secrets/delivery_keys.json`
