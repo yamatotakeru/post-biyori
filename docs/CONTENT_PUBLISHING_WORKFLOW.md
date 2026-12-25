@@ -48,15 +48,23 @@ python3 tools/publish_item.py --all
 
 ---
 
-## 2. 日常の運用（スマホ版 Antigravity の Remote Control から）
+## 2. 日常の運用（Mac スリープ OK の完全サーバーレス対応！）
 
-1. スマホ版 Antigravity から普通に話しかける：
-   > 「今日、雨の日にほっこりする猫の小話を作って」  
-   > 「片手で遊べる縦画面のブロック崩しミニゲームを作って」
-2. Antigravity が下書き・ゲームを作成して `python3 tools/publish_item.py <id> --dry-run` で検証・提示。
-3. スマホから返信：
-   > 「OK、公開して！」
-4. Antigravity が `python3 tools/publish_item.py <id>` を自動実行 → 暗号化 → Workers KV 保存＋エッジキャッシュ即時パージ → **約 1 秒で「ポスト日和」に届きます！**
+### パターン A：Mac 電源オフでも OK（Remote Agents ＋ GitHub Actions 自動公開・おすすめ！）
+初回だけ GitHub リポジトリの **Settings → Secrets and variables → Actions → Secrets** に以下 2 つを登録しておきます：
+- `AES_KEY`：`secrets/delivery_keys.json` の `aesKeyBase64`
+- `ADMIN_HMAC_SECRET`：`secrets/delivery_keys.json` の `adminHmacSecret`
+
+あとは **Mac がスリープ／電源オフでも** スマホ版 Antigravity（クラウド実行 **Remote Agents**）から：
+1. `yamatotakeru/post-biyori` を選んで「今日、雨の日にほっこりする猫の小話を作って」と会話。
+2. 内容を確認して「OK、`main` に push（または PR マージ）して！」と返信。
+3. `.github/workflows/publish-content.yml` が自動起動 → `tools/publish_item.py` で暗号化 → **Cloudflare Workers KV へ自動公開＆キャッシュ即クリア**！
+4. 数十秒後、ブラウザ版・Android 版の「ポスト日和」に新着が届きます！（削除して push すれば自動取り下げも可能）
+
+### パターン B：手元の Mac が起きているとき（Remote Control / ローカル即投稿）
+1. スマホ版 Antigravity（Remote Control）または Mac で会話しながら `content/items/<id>/` を作成。
+2. Antigravity が `python3 tools/publish_item.py <id> --dry-run` で検証・提示。
+3. 「OK、公開して！」→ `python3 tools/publish_item.py <id>` で約 1 秒で Workers KV へ即時公開！
 
 ---
 

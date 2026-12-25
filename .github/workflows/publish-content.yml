@@ -1,0 +1,126 @@
+name: Publish Content to Cloudflare Workers KV
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'content/items/**'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Execution mode (publish single ID, publish all, or delete single ID)'
+        required: true
+        default: 'publish'
+        type: choice
+        options:
+          - publish
+          - publish_all
+          - delete
+      item_id:
+        description: 'Target item ID under content/items/ (e.g. 2026-12-26; unused for publish_all)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-content-kv
+  cancel-in-progress: false
+
+jobs:
+  publish-kv:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify required GitHub Secrets
+        env:
+          AES_KEY: ${{ secrets.AES_KEY }}
+          ADMIN_HMAC_SECRET: ${{ secrets.ADMIN_HMAC_SECRET }}
+        run: |
+          if [ -z "$AES_KEY" ] || [ -z "$ADMIN_HMAC_SECRET" ]; then
+            echo "::error::Missing AES_KEY or ADMIN_HMAC_SECRET in repository Secrets."
+            exit 1
+          fi
+
+      - name: Publish or delete via manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          AES_KEY: ${{ secrets.AES_KEY }}
+          ADMIN_HMAC_SECRET: ${{ secrets.ADMIN_HMAC_SECRET }}
+          WORKER_API_URL: ${{ vars.REMOTE_CATALOG_URL }}
+          MODE: ${{ inputs.mode }}
+          ITEM_ID: ${{ inputs.item_id }}
+        run: |
+          if [ "$MODE" = "publish_all" ]; then
+            python3 tools/publish_item.py --all
+          elif [ "$MODE" = "delete" ]; then
+            if [ -z "$ITEM_ID" ]; then
+              echo "::error::item_id is required for delete mode."
+              exit 1
+            fi
+            python3 tools/publish_item.py "$ITEM_ID" --delete
+          else
+            if [ -z "$ITEM_ID" ]; then
+              echo "::error::item_id is required for publish mode."
+              exit 1
+            fi
+            python3 tools/publish_item.py "$ITEM_ID"
+          fi
+
+      - name: Publish changed items on push
+        if: github.event_name == 'push'
+        env:
+          AES_KEY: ${{ secrets.AES_KEY }}
+          ADMIN_HMAC_SECRET: ${{ secrets.ADMIN_HMAC_SECRET }}
+          WORKER_API_URL: ${{ vars.REMOTE_CATALOG_URL }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, subprocess, sys
+
+          before = os.environ.get("BEFORE_SHA", "").strip()
+          after = os.environ.get("AFTER_SHA", "HEAD").strip() or "HEAD"
+          base_ref = before if before and set(before) != {"0"} else "HEAD~1"
+
+          # Detect all changed content/items/<id>/... directories across the push
+          diff_out = subprocess.check_output(
+              ["git", "diff", "--name-only", base_ref, after, "--", "content/items/"],
+              text=True,
+          ).splitlines()
+
+          item_ids = sorted({
+              pathlib.Path(p).parts[2]
+              for p in diff_out
+              if len(pathlib.Path(p).parts) >= 4 and pathlib.Path(p).parts[:2] == ("content", "items")
+          })
+
+          if not item_ids:
+              print("No item directory changes detected under content/items/.")
+              sys.exit(0)
+
+          for item_id in item_ids:
+              letter_file = pathlib.Path("content/items") / item_id / "letter.json"
+              if letter_file.exists():
+                  print(f"=== Publishing {item_id} ===")
+                  subprocess.run(["python3", "tools/publish_item.py", item_id], check=True)
+              else:
+                  print(f"=== Deleting {item_id} ===")
+                  subprocess.run(["python3", "tools/publish_item.py", item_id, "--delete"], check=True)
+          PY

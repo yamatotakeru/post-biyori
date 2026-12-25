@@ -98,9 +98,16 @@ process.stdout.write(plain.toString('utf8'));
 
 
 def load_secrets() -> dict:
-    if not SECRETS_JSON.exists():
-        raise FileNotFoundError(f"Missing {SECRETS_JSON}. Run python3 tools/init_secrets.py first.")
-    return json.loads(SECRETS_JSON.read_text(encoding="utf-8"))
+    data: dict = {}
+    if SECRETS_JSON.exists():
+        data = json.loads(SECRETS_JSON.read_text(encoding="utf-8"))
+    env_aes = os.environ.get("AES_KEY", "").strip()
+    env_admin = os.environ.get("ADMIN_HMAC_SECRET", "").strip()
+    if env_aes:
+        data["aesKeyBase64"] = env_aes
+    if env_admin:
+        data["adminHmacSecret"] = env_admin
+    return data
 
 
 def resolve_worker_url(cli_url: str | None, secrets_data: dict) -> str:
@@ -295,7 +302,10 @@ def main() -> int:
     worker_url = resolve_worker_url(args.url, secrets_data)
 
     if not aes_key_b64:
-        print("Error: aesKeyBase64 missing in secrets/delivery_keys.json", file=sys.stderr)
+        print(
+            "Error: AES key missing. Set AES_KEY env var or secrets/delivery_keys.json.",
+            file=sys.stderr,
+        )
         return 1
 
     if args.delete:
